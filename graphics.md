@@ -1,0 +1,5392 @@
+# 应用层图形接口
+
+CommandBuffer / Graphics / SystemInfo / CommandBufferPool：应用层录制、调度、能力查询与命令缓冲区复用；RHI 类型不进入这一层。
+
+头文件：`include/mikudancestudio/graphics/command_buffer.hpp`, `include/mikudancestudio/graphics/command_buffer_pool.hpp`, `include/mikudancestudio/graphics/graphics.hpp`, `include/mikudancestudio/graphics/program.hpp`, `include/mikudancestudio/graphics/render_graph.hpp`, `include/mikudancestudio/graphics/system_info.hpp`, `include/mikudancestudio/graphics/types.hpp`, `include/mikudancestudio/graphics_host.hpp`, `include/mikudancestudio/graphics_scene.hpp`
+
+## 类型
+
+| 类型 | 种类 | 说明 |
+| --- | --- | --- |
+| [`BlendFactor`](#blendfactor) | 枚举 | 混合因子；与 RHI 的 BatchRasterState 对应 |
+| [`BufferDesc`](#bufferdesc) | 结构体 | 通用缓冲描述：用途、字节数与是否动态更新 |
+| [`BufferUsage`](#bufferusage) | 枚举 | GraphicsBuffer 的用途：顶点、索引、常量或结构化缓冲 |
+| [`ByteView`](#byteview) | 结构体 | 只读字节视图；命令与资源创建会复制所需字节，不持有调用方内存 |
+| [`Color`](#color) | 结构体 | 线性 RGBA 颜色值，用于清屏与历史初始化 |
+| [`CommandBuffer`](#commandbuffer) | 类 | 有序 CPU 命令流：录制目标、视口、管线、绘制、Blit、临时 RT 与 Fence；不直接触碰 GPU |
+| [`CommandBufferPool`](#commandbufferpool) | 类 | 命令缓冲区容器池：Get 返回已清空缓冲区；调度复制命令后即可 Release |
+| [`CompareOp`](#compareop) | 枚举 | 深度/模板比较函数；不包含设备相关行为 |
+| [`ComputeBindings`](#computebindings) | 结构体 | 公共计算绑定集合：buffer、采样纹理、storage texture 和 sampler 列表 |
+| [`ComputeBufferBinding`](#computebufferbinding) | 结构体 | 公共计算 buffer 绑定：槽位与 `GraphicsBufferHandle` |
+| [`ComputeFence`](#computefence) | 结构体 | 公共异步 compute fence：IsValid/IsComplete/Wait，映射到后端 compute 完成令牌 |
+| [`ComputeProgramDesc`](#computeprogramdesc) | 结构体 | 公共计算程序描述：名称、入口、HLSL/SPIR-V 以及常量、storage buffer、采样纹理、storage texture 和 sampler 绑定 |
+| [`ComputeProgramHandle`](#computeprogramhandle) | 结构体 | 公共计算程序句柄；由 `Graphics::CreateComputeProgram` 创建 |
+| [`ComputeQueueType`](#computequeuetype) | 枚举 | 异步计算队列偏好；M4 前 API 保留但返回 not_implemented |
+| [`ComputeSamplerBinding`](#computesamplerbinding) | 结构体 | 公共计算采样器绑定：槽位、线性/最近点过滤和 clamp/wrap 寻址 |
+| [`ComputeStorageTextureBinding`](#computestoragetexturebinding) | 结构体 | 公共 compute storage texture 绑定：槽位与 `ComputeTextureHandle` |
+| [`ComputeTextureBinding`](#computetexturebinding) | 结构体 | 公共计算纹理绑定：槽位与 `TextureHandle` |
+| [`ComputeTextureDesc`](#computetexturedesc) | 结构体 | 公共 compute storage texture 描述：宽高和格式（当前仅 Rgba8Unorm） |
+| [`ComputeTextureHandle`](#computetexturehandle) | 结构体 | 公共 compute storage texture 句柄；由 `Graphics::CreateComputeTexture` 创建 |
+| [`ConfigureSceneRTPass`](#configurescenertpass) | 类 | 声明并清空 SceneRenderGraph 的 color/depth 附件 |
+| [`CullMode`](#cullmode) | 枚举 | 三角形剔除模式：不剔除、顺时针或逆时针 |
+| [`DeviceLimits`](#devicelimits) | 结构体 | 设备维度/数量上限与常量缓冲约束；0 表示未知或未实现，不保证显存充足 |
+| [`DrawSceneObjectPass`](#drawsceneobjectpass) | 类 | 按 opaque/transparent 队列记录 SceneDrawList 中的 mesh/material 绘制；附件由 SceneRTPass 声明 |
+| [`FormatSupport`](#formatsupport) | 结构体 | 某格式在查询用途下的能力；known=false 表示未知，不等于支持 |
+| [`FormatUsage`](#formatusage) | 枚举 | 格式能力查询的用途维度：渲染、采样、混合或回读 |
+| [`Graphics`](#graphics) | 类 | 应用层执行入口：帧作用域内调度 CommandBuffer，Submit 编译并执行；创建 RenderTexture/Mesh/Texture/Material |
+| [`GraphicsBufferHandle`](#graphicsbufferhandle) | 结构体 | 不透明通用缓冲句柄；由 Graphics::CreateBuffer 返回 |
+| [`GraphicsCamera`](#graphicscamera) | 结构体 | 手动相机参数：position/rotation/distance/fov/perspective、逐通道 Bezier interpolation，以及可选的 parentModel/parentBone（通过模型骨骼 attachment 组合相机世界变换） |
+| [`GraphicsDeviceType`](#graphicsdevicetype) | 枚举 | 应用层可见的后端类别，用于诊断与能力查询；不携带原生设备或句柄 |
+| [`GraphicsFeatures`](#graphicsfeatures) | 结构体 | 已实现的图形特性开关；`copyTexture` 只在后端实现精确纹理拷贝时为 true，不报告 API 理论能力 |
+| [`GraphicsFence`](#graphicsfence) | 结构体 | 公共不透明完成令牌：Submit 成功后返回；IsComplete 轮询、Wait 等待并收集当前帧，ReadTarget 也会等待 |
+| [`GraphicsFenceType`](#graphicsfencetype) | 枚举 | GraphicsFence 的同步类型：图形队列或异步队列 |
+| [`GraphicsFormat`](#graphicsformat) | 枚举 | 公共纹理/渲染目标格式；由 Graphics 层映射到 RHI 内部格式，sRGB 与线性 UNORM 分开表达 |
+| [`GraphicsHost`](#graphicshost) | 类 | 宿主生命周期边界：离屏或窗口上下文、帧提交/回读/释放、LiveFrameCount/PendingFrameCount/MemoryStats；普通应用不接触 Device/Swapchain |
+| [`GraphicsMemoryStats`](#graphicsmemorystats) | 结构体 | 后端内存只读统计：当前 allocatedBytes 与峰值 peakAllocatedBytes；Vulkan 为 backend-owned VkDeviceMemory，非 Vulkan 返回零 |
+| [`GraphicsModelMotion`](#graphicsmodelmotion) | 结构体 | 按模型槽的 VMD 动作描述：slot 为槽号，path 为动作文件；独立模型走 MotionClip，PMM 场景通过 session 轨道替换 |
+| [`GraphicsModelSlot`](#graphicsmodelslot) | 结构体 | PMM 显式模型槽：slot 为 PMM 槽号，path 为该槽模型文件；优先于按位置排列的 modelPaths |
+| [`GraphicsResult`](#graphicsresult) | 结构体 | 执行/创建结果：success 加可读 reason；失败不产生半帧 |
+| [`GraphicsScene`](#graphicsscene) | 类 | 公共场景封装：加载 PMX/PMM、播放/相机、Build（self-shadow 有效时走 ShadowGraph，否则 legacy）、BuildLegacy、BuildWithShadowGraph、BuildCommandBuffer 和 BuildShadowFrame |
+| [`GraphicsSceneDesc`](#graphicsscenedesc) | 结构体 | 场景加载描述：scenePath/modelPath/modelPaths/modelSlots、cameraMotionPath/modelMotionPath、assetsDirectory、尺寸与 enforcePlaybackRange（加载时恢复 PMM 裁剪为强制约束） |
+| [`GraphicsStats`](#graphicsstats) | 结构体 | 应用层执行统计：执行次数、编译帧数、校验失败、命令/Pass 数与池字节 |
+| [`GraphicsWindowDesc`](#graphicswindowdesc) | 结构体 | 窗口宿主创建参数：系统、原生窗口句柄、XCB/Wayland display 指针和初始客户区尺寸；句柄生命周期由宿主保证 |
+| [`GraphicsWindowSystem`](#graphicswindowsystem) | 枚举 | 宿主窗口系统枚举：Win32/Cocoa/XCB/Wayland/Android；只出现在 graphics_host.hpp，普通应用不接触原生窗口类型 |
+| [`IndexFormat`](#indexformat) | 枚举 | 索引宽度：16 位或 32 位 |
+| [`LoadOp`](#loadop) | 枚举 | Pass 附件的加载策略：保留、清空或丢弃旧内容 |
+| [`MaterialDesc`](#materialdesc) | 结构体 | 材质描述：内置模型材质或程序化材质，加显式光栅状态 |
+| [`MaterialHandle`](#materialhandle) | 结构体 | 不透明材质句柄；由 Graphics::CreateMaterial 返回 |
+| [`MaterialKind`](#materialkind) | 枚举 | 材质种类：内置模型材质或未来注册的通用着色器程序 |
+| [`Matrix4x4`](#matrix4x4) | 结构体 | 行主序、行向量约定的 4x4 矩阵；投影深度区间为 D3D 的 [0,1] |
+| [`MeshDesc`](#meshdesc) | 结构体 | 网格描述：顶点布局、索引格式与顶点/索引字节；由 Graphics 复制为不可变资源版本 |
+| [`MeshHandle`](#meshhandle) | 结构体 | 不透明网格句柄；由 Graphics::CreateMesh 返回，跨 context 使用会被拒绝 |
+| [`PoolStats`](#poolstats) | 结构体 | CommandBufferPool 统计：获取、释放、复用、分配次数与池字节 |
+| [`ProgramDesc`](#programdesc) | 结构体 | 公共图形程序描述：名称、VS/PS 模块、绑定、顶点输入和颜色输出数量 |
+| [`ProgramHandle`](#programhandle) | 结构体 | 公共图形程序句柄；由 `Graphics::CreateProgram` 创建，销毁后不可再用 |
+| [`RasterState`](#rasterstate) | 结构体 | 公共光栅状态：深度测试/写入、比较函数、混合因子、剔除与线框；与 RHI 的 BatchRasterState 对应 |
+| [`RenderGraph`](#rendergraph) | 类 | 公共 RenderGraph 对象：Begin/End、导入/创建/持久导出纹理、graph buffer、共享 Scene namespace、AddPass、SetFinalOutput、Compile/Execute 和统计 |
+| [`RenderGraphBufferBinding`](#rendergraphbufferbinding) | 结构体 | RenderGraph compute buffer 绑定：槽位与图 buffer 句柄 |
+| [`RenderGraphBufferHandle`](#rendergraphbufferhandle) | 结构体 | 公共 RenderGraph buffer 句柄；通过 `ImportBuffer` 导入，仅在图生命周期内有效 |
+| [`RenderGraphComputeBindings`](#rendergraphcomputebindings) | 结构体 | RenderGraph compute 绑定集合：图 buffer、采样纹理、storage texture 和 sampler |
+| [`RenderGraphComputeFence`](#rendergraphcomputefence) | 结构体 | RenderGraph 异步 compute Pass 的完成 fence：Pass 名称与 `ComputeFence` |
+| [`RenderGraphComputeTextureBinding`](#rendergraphcomputetexturebinding) | 结构体 | RenderGraph compute storage texture 绑定：槽位与通过 `ImportComputeTexture` 导入的 texture 句柄 |
+| [`RenderGraphContext`](#rendergraphcontext) | 类 | 公共 RenderGraph 回调上下文：命令缓冲、RenderTarget 解析和采样视图 |
+| [`RenderGraphOptions`](#rendergraphoptions) | 结构体 | 公共 RenderGraph 选项：Pass 裁剪、相邻/native Pass 合并、Store 裁剪、MSAA、transient 别名和 owned buffer 回收 |
+| [`RenderGraphPass`](#rendergraphpass) | 类 | 类式 RenderGraph Pass 基类：Setup 声明资源和读写，Execute 只记录绘制/拷贝命令；附件与 render pass 生命周期由图持有 |
+| [`RenderGraphPassBuilder`](#rendergraphpassbuilder) | 类 | 公共 RenderGraph Pass 构建器：声明颜色/深度附件、读取、写入和录制回调，以及同步 compute dispatch |
+| [`RenderGraphSampledTextureBinding`](#rendergraphsampledtexturebinding) | 结构体 | RenderGraph compute 采样纹理绑定：槽位与通过 `ImportTexture(TextureHandle)` 导入的采样纹理 |
+| [`RenderGraphSequence`](#rendergraphsequence) | 类 | 多图调度器：从各图 Produced/Imported 纹理推导依赖，稳定拓扑排序后编译、提交并等待每个 RenderGraph |
+| [`RenderGraphStats`](#rendergraphstats) | 结构体 | 公共 RenderGraph 统计：声明/编译/裁剪 Pass、native 批次、barrier、异步 compute、导入/transient/reused buffer、持久/导入纹理和别名诊断 |
+| [`RenderGraphTextureHandle`](#rendergraphtexturehandle) | 结构体 | 公共 RenderGraph 纹理句柄；只在 Begin/Compile 生命周期内有效 |
+| [`RenderTargetBinding`](#rendertargetbinding) | 结构体 | 单个颜色或深度附件：纹理句柄、load/store、清屏值 |
+| [`RenderTargetReadback`](#rendertargetreadback) | 结构体 | 公共渲染目标回读结果：尺寸、公共格式与紧密排列的 RGBA8/深度字节；仅用于验证、导出和 A/B，不作为每帧业务读回路径 |
+| [`RenderTextureDesc`](#rendertexturedesc) | 结构体 | 渲染目标描述：尺寸、格式、访问位、mip/层/采样数与可选跨帧历史 |
+| [`RenderTextureHandle`](#rendertexturehandle) | 结构体 | 不透明渲染目标句柄；由 Graphics::CreateRenderTexture 或 CommandBuffer::GetTemporaryRT 返回 |
+| [`SceneDrawItem`](#scenedrawitem) | 结构体 | 场景绘制项：public mesh/material、世界变换和 opaque 队列标记 |
+| [`SceneDrawList`](#scenedrawlist) | 类 | SceneRenderGraph 的绘制列表；由 DrawSceneObjectPass 按 opaque/transparent 消费 |
+| [`SceneFrame`](#sceneframe) | 类 | 不透明场景帧：由场景层生产、宿主内部导入 Graphics；携带 scene id，支持同一宿主隔离多个 GraphicsScene 的资源版本 |
+| [`SceneFrameCommandPass`](#sceneframecommandpass) | 类 | 按 SceneFrame 编译流中的 target 边界拆分的类式 Graph Pass；每个分组以 SetTargets 开始，保留 depth/color 附件 |
+| [`SceneFramePass`](#sceneframepass) | 类 | 完整 SceneFrame 的类式 Graph Pass bridge：Setup 声明最终目标，Compile 时合并已编译的 SceneFrame command stream |
+| [`SceneRenderGraph`](#scenerendergraph) | 类 | Scene 级类式 RenderGraph：BeginScene 创建 color/depth 并收集 Configure/Opaque/Transparent，或 BeginSceneFrame 将完整 SceneFrame 作为类 Pass 重放 |
+| [`SceneRenderTargets`](#scenerendertargets) | 结构体 | SceneRenderGraph 的 color/depth 图内目标句柄 |
+| [`ShaderBinding`](#shaderbinding) | 结构体 | 公共着色器绑定声明：种类、槽位、阶段掩码、字节数、成员和 sRGB |
+| [`ShaderBindingKind`](#shaderbindingkind) | 枚举 | 公共着色器绑定种类：Constants、Texture、Sampler、StorageBuffer、StorageTexture |
+| [`ShaderConstantMember`](#shaderconstantmember) | 结构体 | 公共常量成员反射：名称、类型、偏移、数组数量和步长 |
+| [`ShaderModule`](#shadermodule) | 结构体 | 公共着色器模块：阶段、入口、HLSL 源码、SPIR-V 字节和旧版 HLSL 标记 |
+| [`ShaderStage`](#shaderstage) | 枚举 | 公共着色器阶段：Vertex、Pixel、Compute |
+| [`ShaderValueType`](#shadervaluetype) | 枚举 | 公共着色器常量成员类型（float/int/uint/bool 及其向量/矩阵） |
+| [`ShaderVertexFormat`](#shadervertexformat) | 枚举 | 公共顶点输入格式 |
+| [`ShaderVertexInput`](#shadervertexinput) | 结构体 | 公共顶点输入声明：语义、格式、槽位和偏移 |
+| [`StoreOp`](#storeop) | 枚举 | Pass 附件的存储策略：写回或丢弃本次结果 |
+| [`SynchronisationStage`](#synchronisationstage) | 枚举 | Fence 插入阶段：顶点处理或像素处理之后 |
+| [`SystemInfo`](#systeminfo) | 类 | 能力快照入口：Current 返回当前上下文快照，Refresh 在设备重建后重新查询；未知能力保持保守值 |
+| [`SystemInfoSnapshot`](#systeminfosnapshot) | 结构体 | 当前 Graphics 上下文的能力快照：设备、上限、特性、格式支持与坐标约定；设备替换后 epoch 递增 |
+| [`TextureAccess`](#textureaccess) | 枚举 | RenderTexture 的访问位：颜色/深度附件、可采样、可拷贝回读；创建后不可更改 |
+| [`TextureDesc`](#texturedesc) | 结构体 | 采样纹理描述：尺寸、格式与 mip 策略；创建时复制像素 |
+| [`TextureHandle`](#texturehandle) | 结构体 | 不透明采样纹理句柄；由 Graphics::CreateTexture 返回 |
+| [`TextureMipPolicy`](#texturemippolicy) | 枚举 | 采样纹理的 mip 策略：单层或生成线性 mip 链 |
+| [`VertexLayout`](#vertexlayout) | 枚举 | 公共顶点布局；与便携 RHI 的顶点布局一一映射，支持 PMX 的 0–4 组附加 UV |
+| [`Viewport`](#viewport) | 结构体 | 目标像素空间的视口；左上原点、整数覆盖、深度区间 [minDepth,maxDepth] |
+
+### BlendFactor
+
+*枚举*
+
+混合因子；与 RHI 的 BatchRasterState 对应。
+
+```cpp
+enum class BlendFactor
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:71`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L71)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `Zero` | `0` | - |
+| `One` | `1` | - |
+| `SourceColor` | `2` | - |
+| `InvSourceColor` | `3` | - |
+| `SourceAlpha` | `4` | - |
+| `InvSourceAlpha` | `5` | - |
+| `DestinationAlpha` | `6` | - |
+| `InvDestinationAlpha` | `7` | - |
+| `DestinationColor` | `8` | - |
+| `InvDestinationColor` | `9` | - |
+| `SourceAlphaSaturate` | `10` | - |
+
+---
+
+### BufferDesc
+
+*结构体*
+
+通用缓冲描述：用途、字节数与是否动态更新。
+
+```cpp
+struct BufferDesc
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:226`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L226)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `usage` | `BufferUsage` | `BufferUsage::Constant` | - |
+| `size` | `std::size_t` | `0` | - |
+| `dynamic` | `bool` | `false` | - |
+
+---
+
+### BufferUsage
+
+*枚举*
+
+GraphicsBuffer 的用途：顶点、索引、常量或结构化缓冲。
+
+```cpp
+enum class BufferUsage
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:55`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L55)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `Vertex` | `0` | - |
+| `Index` | `1` | - |
+| `Constant` | `2` | - |
+| `Structured` | `3` | - |
+
+---
+
+### ByteView
+
+*结构体*
+
+只读字节视图；命令与资源创建会复制所需字节，不持有调用方内存。
+
+```cpp
+struct ByteView
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:120`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L120)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `data` | `const void*` | `nullptr` | - |
+| `size` | `std::size_t` | `0` | - |
+
+---
+
+### Color
+
+*结构体*
+
+线性 RGBA 颜色值，用于清屏与历史初始化。
+
+```cpp
+struct Color
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:125`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L125)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `r` | `float` | `0` | - |
+| `g` | `float` | `0` | - |
+| `b` | `float` | `0` | - |
+| `a` | `float` | `1` | - |
+
+---
+
+### CommandBuffer
+
+*类*
+
+有序 CPU 命令流：录制目标、视口、管线、绘制、Blit、临时 RT 与 Fence；不直接触碰 GPU。
+
+> Ordered CPU command stream. Recording does not touch the GPU; Graphics owns scheduling and frame submission.
+
+```cpp
+class CommandBuffer
+```
+
+来源：[`include/mikudancestudio/graphics/command_buffer.hpp:14`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/command_buffer.hpp#L14)
+
+**方法**
+
+<details><summary><code>CommandBuffer()</code></summary>
+
+```cpp
+CommandBuffer instance();
+```
+
+</details>
+
+<details><summary><code>~CommandBuffer()</code></summary>
+
+</details>
+
+<details><summary><code>CommandBuffer(CommandBuffer&&) noexcept</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `CommandBuffer&&` | - |
+
+```cpp
+CommandBuffer instance(commandBuffer);
+```
+
+</details>
+
+<details><summary><code>CommandBuffer& operator=(CommandBuffer&&) noexcept</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `CommandBuffer&&` | - |
+
+</details>
+
+<details><summary><code>CommandBuffer(const CommandBuffer&) = delete</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const CommandBuffer&` | - |
+
+```cpp
+CommandBuffer instance(commandBuffer);
+```
+
+</details>
+
+<details><summary><code>CommandBuffer& operator=(const CommandBuffer&) = delete</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const CommandBuffer&` | - |
+
+</details>
+
+<details><summary><code>void SetRenderTarget(RenderTextureHandle color, RenderTextureHandle depth = {}, LoadOp colorLoad = LoadOp::Clear, StoreOp colorStore = StoreOp::Store, LoadOp depthLoad = LoadOp::Clear, StoreOp depthStore = StoreOp::Store, Color clear = {0, 0, 0, 1}, float clearDepth = 1, std::uint8_t clearStencil = 0)</code></summary>
+
+Render target / pass state.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `color` | `RenderTextureHandle` | - |
+| `depth` | `RenderTextureHandle` | `{}` |
+| `colorLoad` | `LoadOp` | `LoadOp::Clear` |
+| `colorStore` | `StoreOp` | `StoreOp::Store` |
+| `depthLoad` | `LoadOp` | `LoadOp::Clear` |
+| `depthStore` | `StoreOp` | `StoreOp::Store` |
+| `clear` | `Color` | `{0, 0, 0, 1}` |
+| `clearDepth` | `float` | `1` |
+| `clearStencil` | `std::uint8_t` | `0` |
+
+```cpp
+commandBuffer.SetRenderTarget(color, depth, colorLoad, colorStore, depthLoad, depthStore, clear, clearDepth, clearStencil);
+```
+
+</details>
+
+<details><summary><code>void SetRenderTargets(const RenderTargetBinding* colors, std::size_t colorCount, const RenderTargetBinding* depth = nullptr)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `colors` | `const RenderTargetBinding*` | - |
+| `colorCount` | `std::size_t` | - |
+| `depth` | `const RenderTargetBinding*` | `nullptr` |
+
+```cpp
+commandBuffer.SetRenderTargets(colors, colorCount, depth);
+```
+
+</details>
+
+<details><summary><code>void ClearRenderTarget(bool color, bool depth, bool stencil, Color clear, float clearDepth, std::uint8_t clearStencil)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `color` | `bool` | - |
+| `depth` | `bool` | - |
+| `stencil` | `bool` | - |
+| `clear` | `Color` | - |
+| `clearDepth` | `float` | - |
+| `clearStencil` | `std::uint8_t` | - |
+
+```cpp
+commandBuffer.ClearRenderTarget(color, depth, stencil, clear, clearDepth, clearStencil);
+```
+
+</details>
+
+<details><summary><code>void SetViewport(Viewport viewport)</code></summary>
+
+Pipeline and bindings.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `viewport` | `Viewport` | - |
+
+```cpp
+commandBuffer.SetViewport(viewport);
+```
+
+</details>
+
+<details><summary><code>void SetPipeline(MaterialHandle material, int pass = -1)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `material` | `MaterialHandle` | - |
+| `pass` | `int` | `-1` |
+
+```cpp
+commandBuffer.SetPipeline(material, pass);
+```
+
+</details>
+
+<details><summary><code>void SetTexture(std::uint32_t slot, TextureHandle texture)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `slot` | `std::uint32_t` | - |
+| `texture` | `TextureHandle` | - |
+
+```cpp
+commandBuffer.SetTexture(slot, texture);
+```
+
+</details>
+
+<details><summary><code>void SetTexture(std::uint32_t slot, RenderTextureHandle texture)</code></summary>
+
+Bind a render target as a sampled texture. Requires a later pass to declare the target in its sampled set.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `slot` | `std::uint32_t` | - |
+| `texture` | `RenderTextureHandle` | - |
+
+```cpp
+commandBuffer.SetTexture(slot, texture);
+```
+
+</details>
+
+<details><summary><code>void SetConstantBuffer(std::uint32_t slot, ByteView bytes)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `slot` | `std::uint32_t` | - |
+| `bytes` | `ByteView` | - |
+
+```cpp
+commandBuffer.SetConstantBuffer(slot, bytes);
+```
+
+</details>
+
+<details><summary><code>void DrawMesh(MeshHandle mesh, const Matrix4x4& world, MaterialHandle material, std::uint32_t submesh = 0, int pass = -1)</code></summary>
+
+Draw / copy / post-process.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `mesh` | `MeshHandle` | - |
+| `world` | `const Matrix4x4&` | - |
+| `material` | `MaterialHandle` | - |
+| `submesh` | `std::uint32_t` | `0` |
+| `pass` | `int` | `-1` |
+
+```cpp
+commandBuffer.DrawMesh(mesh, world, material, submesh, pass);
+```
+
+</details>
+
+<details><summary><code>void Blit(TextureHandle source, RenderTextureHandle destination, MaterialHandle material = {})</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `source` | `TextureHandle` | - |
+| `destination` | `RenderTextureHandle` | - |
+| `material` | `MaterialHandle` | `{}` |
+
+```cpp
+commandBuffer.Blit(source, destination, material);
+```
+
+</details>
+
+<details><summary><code>void Blit(RenderTextureHandle source, RenderTextureHandle destination, MaterialHandle material = {})</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `source` | `RenderTextureHandle` | - |
+| `destination` | `RenderTextureHandle` | - |
+| `material` | `MaterialHandle` | `{}` |
+
+```cpp
+commandBuffer.Blit(source, destination, material);
+```
+
+</details>
+
+<details><summary><code>void CopyTexture(TextureHandle source, RenderTextureHandle destination)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `source` | `TextureHandle` | - |
+| `destination` | `RenderTextureHandle` | - |
+
+```cpp
+commandBuffer.CopyTexture(source, destination);
+```
+
+</details>
+
+<details><summary><code>void GenerateMips(RenderTextureHandle texture)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `texture` | `RenderTextureHandle` | - |
+
+```cpp
+commandBuffer.GenerateMips(texture);
+```
+
+</details>
+
+<details><summary><code>TemporaryTextureId GetTemporaryRT(const RenderTextureDesc& description)</code></summary>
+
+Temporary render targets. The returned handle is valid until Release.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `description` | `const RenderTextureDesc&` | - |
+
+```cpp
+auto result = commandBuffer.GetTemporaryRT(description);
+```
+
+</details>
+
+<details><summary><code>void ReleaseTemporaryRT(TemporaryTextureId texture)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `texture` | `TemporaryTextureId` | - |
+
+```cpp
+commandBuffer.ReleaseTemporaryRT(texture);
+```
+
+</details>
+
+<details><summary><code>void SetGlobalTexture(std::uint32_t name, TextureHandle texture)</code></summary>
+
+Global shader state (recorded for later compilation).
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `name` | `std::uint32_t` | - |
+| `texture` | `TextureHandle` | - |
+
+```cpp
+commandBuffer.SetGlobalTexture(name, texture);
+```
+
+</details>
+
+<details><summary><code>void SetGlobalFloat(std::uint32_t name, float value)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `name` | `std::uint32_t` | - |
+| `value` | `float` | - |
+
+```cpp
+commandBuffer.SetGlobalFloat(name, value);
+```
+
+</details>
+
+<details><summary><code>void SetGlobalVector(std::uint32_t name, float x, float y, float z, float w)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `name` | `std::uint32_t` | - |
+| `x` | `float` | - |
+| `y` | `float` | - |
+| `z` | `float` | - |
+| `w` | `float` | - |
+
+```cpp
+commandBuffer.SetGlobalVector(name, x, y, z, w);
+```
+
+</details>
+
+<details><summary><code>void BeginSample(const char* name)</code></summary>
+
+Profiling and synchronization.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `name` | `const char*` | - |
+
+```cpp
+commandBuffer.BeginSample(name);
+```
+
+</details>
+
+<details><summary><code>void EndSample()</code></summary>
+
+```cpp
+commandBuffer.EndSample();
+```
+
+</details>
+
+<details><summary><code>GraphicsFence CreateGraphicsFence(GraphicsFenceType type, SynchronisationStage stage)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `type` | `GraphicsFenceType` | - |
+| `stage` | `SynchronisationStage` | - |
+
+```cpp
+auto result = commandBuffer.CreateGraphicsFence(type, stage);
+```
+
+</details>
+
+<details><summary><code>void WaitOnGraphicsFence(GraphicsFence fence)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `fence` | `GraphicsFence` | - |
+
+```cpp
+commandBuffer.WaitOnGraphicsFence(fence);
+```
+
+</details>
+
+<details><summary><code>void Clear()</code></summary>
+
+Lifecycle / diagnostics.
+
+```cpp
+commandBuffer.Clear();
+```
+
+</details>
+
+<details><summary><code>bool Empty() const</code></summary>
+
+```cpp
+auto result = commandBuffer.Empty();
+```
+
+</details>
+
+<details><summary><code>std::size_t SizeInBytes() const</code></summary>
+
+```cpp
+auto result = commandBuffer.SizeInBytes();
+```
+
+</details>
+
+<details><summary><code>bool Validate(std::string& reason) const</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = commandBuffer.Validate(reason);
+```
+
+</details>
+
+<details><summary><code>void SetName(const std::string& name)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `name` | `const std::string&` | - |
+
+```cpp
+commandBuffer.SetName(name);
+```
+
+</details>
+
+<details><summary><code>const std::string& Name() const</code></summary>
+
+```cpp
+auto result = commandBuffer.Name();
+```
+
+</details>
+
+---
+
+### CommandBufferPool
+
+*类*
+
+命令缓冲区容器池：Get 返回已清空缓冲区；调度复制命令后即可 Release。
+
+> Reuses CPU command containers. Scheduling copies commands into the frame stream, so a buffer can be released immediately after ExecuteCommandBuffer.
+
+```cpp
+class CommandBufferPool
+```
+
+来源：[`include/mikudancestudio/graphics/command_buffer_pool.hpp:8`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/command_buffer_pool.hpp#L8)
+
+**方法**
+
+<details><summary><code>static CommandBuffer* Get(const char* name = nullptr)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `name` | `const char*` | `nullptr` |
+
+```cpp
+auto result = CommandBufferPool::Get(name);
+```
+
+</details>
+
+<details><summary><code>static bool Release(CommandBuffer* buffer)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `buffer` | `CommandBuffer*` | - |
+
+```cpp
+auto result = CommandBufferPool::Release(buffer);
+```
+
+</details>
+
+<details><summary><code>static PoolStats Stats()</code></summary>
+
+```cpp
+auto result = CommandBufferPool::Stats();
+```
+
+</details>
+
+---
+
+### CompareOp
+
+*枚举*
+
+深度/模板比较函数；不包含设备相关行为。
+
+```cpp
+enum class CompareOp
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:61`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L61)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `Never` | `0` | - |
+| `Less` | `1` | - |
+| `Equal` | `2` | - |
+| `LessEqual` | `3` | - |
+| `Greater` | `4` | - |
+| `NotEqual` | `5` | - |
+| `GreaterEqual` | `6` | - |
+| `Always` | `7` | - |
+
+---
+
+### ComputeBindings
+
+*结构体*
+
+公共计算绑定集合：buffer、采样纹理、storage texture 和 sampler 列表。
+
+```cpp
+struct ComputeBindings
+```
+
+来源：[`include/mikudancestudio/graphics/program.hpp:111`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L111)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `buffers` | `std::vector<ComputeBufferBinding>` | - | - |
+| `textures` | `std::vector<ComputeTextureBinding>` | - | - |
+| `storageTextures` | `std::vector<ComputeStorageTextureBinding>` | - | - |
+| `samplers` | `std::vector<ComputeSamplerBinding>` | - | - |
+
+---
+
+### ComputeBufferBinding
+
+*结构体*
+
+公共计算 buffer 绑定：槽位与 `GraphicsBufferHandle`。
+
+```cpp
+struct ComputeBufferBinding
+```
+
+来源：[`include/mikudancestudio/graphics/program.hpp:94`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L94)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `slot` | `std::uint32_t` | `0` | - |
+| `buffer` | `GraphicsBufferHandle` | `{}` | - |
+
+---
+
+### ComputeFence
+
+*结构体*
+
+公共异步 compute fence：IsValid/IsComplete/Wait，映射到后端 compute 完成令牌。
+
+```cpp
+struct ComputeFence
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:294`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L294)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `std::uint64_t` | `0` | - |
+
+**方法**
+
+<details><summary><code>bool IsValid() const</code></summary>
+
+```cpp
+auto result = computeFence.IsValid();
+```
+
+</details>
+
+<details><summary><code>bool IsComplete() const</code></summary>
+
+```cpp
+auto result = computeFence.IsComplete();
+```
+
+</details>
+
+<details><summary><code>bool Wait(std::uint32_t timeoutMs) const</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `timeoutMs` | `std::uint32_t` | - |
+
+```cpp
+auto result = computeFence.Wait(timeoutMs);
+```
+
+</details>
+
+---
+
+### ComputeProgramDesc
+
+*结构体*
+
+公共计算程序描述：名称、入口、HLSL/SPIR-V 以及常量、storage buffer、采样纹理、storage texture 和 sampler 绑定。
+
+```cpp
+struct ComputeProgramDesc
+```
+
+来源：[`include/mikudancestudio/graphics/program.hpp:83`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L83)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `name` | `std::string` | - | - |
+| `entry` | `std::string` | `"main"` | - |
+| `hlsl` | `std::string` | - | - |
+| `spirv` | `std::vector<std::uint8_t>` | - | - |
+| `bindings` | `std::vector<ShaderBinding>` | - | Constants, StorageBuffer, Texture, StorageTexture and Sampler bindings. Sampled textures use ComputeTextureBinding; storage textures use ComputeStorageTextureBinding; sampler state uses ComputeSamplerBinding. |
+
+---
+
+### ComputeProgramHandle
+
+*结构体*
+
+公共计算程序句柄；由 `Graphics::CreateComputeProgram` 创建。
+
+```cpp
+struct ComputeProgramHandle
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:183`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L183)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `std::uint64_t` | `0` | - |
+
+**方法**
+
+<details><summary><code>explicit operator bool() const</code></summary>
+
+</details>
+
+---
+
+### ComputeQueueType
+
+*枚举*
+
+异步计算队列偏好；M4 前 API 保留但返回 not_implemented。
+
+```cpp
+enum class ComputeQueueType
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:93`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L93)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `Default` | `0` | - |
+| `Background` | `1` | - |
+| `Urgent` | `2` | - |
+
+---
+
+### ComputeSamplerBinding
+
+*结构体*
+
+公共计算采样器绑定：槽位、线性/最近点过滤和 clamp/wrap 寻址。
+
+```cpp
+struct ComputeSamplerBinding
+```
+
+来源：[`include/mikudancestudio/graphics/program.hpp:106`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L106)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `slot` | `std::uint32_t` | `0` | - |
+| `linear` | `bool` | `true` | - |
+| `clamp` | `bool` | `true` | - |
+
+---
+
+### ComputeStorageTextureBinding
+
+*结构体*
+
+公共 compute storage texture 绑定：槽位与 `ComputeTextureHandle`。
+
+```cpp
+struct ComputeStorageTextureBinding
+```
+
+来源：[`include/mikudancestudio/graphics/program.hpp:102`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L102)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `slot` | `std::uint32_t` | `0` | - |
+| `texture` | `ComputeTextureHandle` | `{}` | - |
+
+---
+
+### ComputeTextureBinding
+
+*结构体*
+
+公共计算纹理绑定：槽位与 `TextureHandle`。
+
+```cpp
+struct ComputeTextureBinding
+```
+
+来源：[`include/mikudancestudio/graphics/program.hpp:98`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L98)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `slot` | `std::uint32_t` | `0` | - |
+| `texture` | `TextureHandle` | `{}` | - |
+
+---
+
+### ComputeTextureDesc
+
+*结构体*
+
+公共 compute storage texture 描述：宽高和格式（当前仅 Rgba8Unorm）。
+
+```cpp
+struct ComputeTextureDesc
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:193`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L193)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `width` | `std::uint32_t` | `0` | - |
+| `height` | `std::uint32_t` | `0` | - |
+| `format` | `GraphicsFormat` | `GraphicsFormat::Rgba8Unorm` | Compute storage textures currently support Rgba8Unorm only. |
+
+---
+
+### ComputeTextureHandle
+
+*结构体*
+
+公共 compute storage texture 句柄；由 `Graphics::CreateComputeTexture` 创建。
+
+```cpp
+struct ComputeTextureHandle
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:187`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L187)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `std::uint64_t` | `0` | - |
+
+**方法**
+
+<details><summary><code>explicit operator bool() const</code></summary>
+
+</details>
+
+---
+
+### ConfigureSceneRTPass
+
+*类*
+
+声明并清空 SceneRenderGraph 的 color/depth 附件。
+
+```cpp
+class ConfigureSceneRTPass : public RenderGraphPass
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:354`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L354)
+
+继承/实现：`public`, `RenderGraphPass`
+
+**方法**
+
+<details><summary><code>ConfigureSceneRTPass(SceneRenderTargets targets, Color clear) : targets_(targets), clear_(clear)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `targets` | `SceneRenderTargets` | - |
+| `clear` | `Color` | - |
+
+```cpp
+ConfigureSceneRTPass instance(targets, clear);
+```
+
+</details>
+
+<details><summary><code>void Setup(RenderGraphPassBuilder& builder) override</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `builder` | `RenderGraphPassBuilder&` | - |
+
+```cpp
+configureSceneRTPass.Setup(builder);
+```
+
+</details>
+
+<details><summary><code>void Execute(RenderGraphContext&) override</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `RenderGraphContext&` | - |
+
+```cpp
+configureSceneRTPass.Execute(renderGraphContext);
+```
+
+</details>
+
+---
+
+### CullMode
+
+*枚举*
+
+三角形剔除模式：不剔除、顺时针或逆时针。
+
+```cpp
+enum class CullMode
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:84`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L84)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `None` | `0` | - |
+| `Clockwise` | `1` | - |
+| `CounterClockwise` | `2` | - |
+
+---
+
+### DeviceLimits
+
+*结构体*
+
+设备维度/数量上限与常量缓冲约束；0 表示未知或未实现，不保证显存充足。
+
+```cpp
+struct DeviceLimits
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:251`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L251)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `maxTextureSize` | `std::uint32_t` | `0` | - |
+| `maxRenderTargetSize` | `std::uint32_t` | `0` | - |
+| `maxColorAttachments` | `std::uint32_t` | `0` | - |
+| `constantBufferAlignment` | `std::uint32_t` | `16` | - |
+| `maxConstantBufferBytes` | `std::uint64_t` | `0` | - |
+| `maxFrameConstantBytes` | `std::uint64_t` | `0` | - |
+
+---
+
+### DrawSceneObjectPass
+
+*类*
+
+按 opaque/transparent 队列记录 SceneDrawList 中的 mesh/material 绘制；附件由 SceneRTPass 声明。
+
+```cpp
+class DrawSceneObjectPass : public RenderGraphPass
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:366`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L366)
+
+继承/实现：`public`, `RenderGraphPass`
+
+**Opaque / transparent 两个类式 Pass**
+
+```cpp
+auto opaque = graph.AddPass<DrawSceneObjectPass>(
+    "SceneOpaque", targets, &draws, true);
+auto transparent = graph.AddPass<DrawSceneObjectPass>(
+    "SceneTransparent", targets, &draws, false);
+```
+
+**注意**
+
+- SceneDrawItem::opaque 决定由哪个 Pass 消费；Execute 只调用 DrawMesh。
+- 深度附件由 Setup 声明，opaque 和 transparent Pass 共用同一个 depth target。
+- 当前只消费 public MeshHandle/MaterialHandle，不直接消费 MMD ModelReplayDraw。
+
+**方法**
+
+<details><summary><code>DrawSceneObjectPass(SceneRenderTargets targets, const SceneDrawList* draws, bool opaque) : targets_(targets), draws_(draws), opaque_(opaque)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `targets` | `SceneRenderTargets` | - |
+| `draws` | `const SceneDrawList*` | - |
+| `opaque` | `bool` | - |
+
+```cpp
+DrawSceneObjectPass instance(targets, draws, opaque);
+```
+
+</details>
+
+<details><summary><code>void Setup(RenderGraphPassBuilder& builder) override</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `builder` | `RenderGraphPassBuilder&` | - |
+
+```cpp
+drawSceneObjectPass.Setup(builder);
+```
+
+</details>
+
+<details><summary><code>void Execute(RenderGraphContext& context) override</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `context` | `RenderGraphContext&` | - |
+
+```cpp
+drawSceneObjectPass.Execute(context);
+```
+
+</details>
+
+**相关类型**：`graphics::SceneDrawList`、`graphics::SceneDrawItem`、`graphics::SceneRenderGraph`
+
+---
+
+### FormatSupport
+
+*结构体*
+
+某格式在查询用途下的能力；known=false 表示未知，不等于支持。
+
+```cpp
+struct FormatSupport
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:244`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L244)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `known` | `bool` | `false` | - |
+| `render` | `bool` | `false` | - |
+| `sample` | `bool` | `false` | - |
+| `blend` | `bool` | `false` | - |
+| `readback` | `bool` | `false` | - |
+| `sampleCounts` | `std::uint32_t` | `1` | Bit set for each supported sample count: 1 \| 2 \| 4 \| 8. |
+
+---
+
+### FormatUsage
+
+*枚举*
+
+格式能力查询的用途维度：渲染、采样、混合或回读。
+
+```cpp
+enum class FormatUsage
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:28`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L28)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `Render` | `0` | - |
+| `Sample` | `1` | - |
+| `Blend` | `2` | - |
+| `Readback` | `3` | - |
+
+---
+
+### Graphics
+
+*类*
+
+应用层执行入口：帧作用域内调度 CommandBuffer，Submit 编译并执行；创建 RenderTexture/Mesh/Texture/Material。已支持 clear/copy/基础 DrawMesh，模型场景与编辑器接入仍在推进。
+
+> Execution entry for the application layer. M1 only validates and reports that no Graphics context is initialized; M2 wires the frame compiler.
+
+```cpp
+class Graphics
+```
+
+来源：[`include/mikudancestudio/graphics/graphics.hpp:10`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/graphics.hpp#L10)
+
+**方法**
+
+<details><summary><code>static GraphicsResult ExecuteCommandBuffer(CommandBuffer& buffer)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `buffer` | `CommandBuffer&` | - |
+
+```cpp
+auto result = Graphics::ExecuteCommandBuffer(buffer);
+```
+
+</details>
+
+<details><summary><code>static GraphicsResult Submit(GraphicsFence* fence = nullptr)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `fence` | `GraphicsFence*` | `nullptr` |
+
+```cpp
+auto result = Graphics::Submit(fence);
+```
+
+</details>
+
+<details><summary><code>static GraphicsResult ExecuteCommandBufferImmediate(CommandBuffer& buffer, GraphicsFence* fence = nullptr)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `buffer` | `CommandBuffer&` | - |
+| `fence` | `GraphicsFence*` | `nullptr` |
+
+```cpp
+auto result = Graphics::ExecuteCommandBufferImmediate(buffer, fence);
+```
+
+</details>
+
+<details><summary><code>static GraphicsResult ExecuteCommandBufferAsync(CommandBuffer& buffer, ComputeQueueType queueType)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `buffer` | `CommandBuffer&` | - |
+| `queueType` | `ComputeQueueType` | - |
+
+```cpp
+auto result = Graphics::ExecuteCommandBufferAsync(buffer, queueType);
+```
+
+</details>
+
+<details><summary><code>static GraphicsResult ExecuteCommandBufferAsync(CommandBuffer& buffer, ComputeQueueType queueType, GraphicsFence& completion)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `buffer` | `CommandBuffer&` | - |
+| `queueType` | `ComputeQueueType` | - |
+| `completion` | `GraphicsFence&` | - |
+
+```cpp
+auto result = Graphics::ExecuteCommandBufferAsync(buffer, queueType, completion);
+```
+
+</details>
+
+<details><summary><code>static bool WaitForPending(std::uint32_t timeoutMs, std::string& reason)</code></summary>
+
+Wait for all submissions issued through this runtime.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `timeoutMs` | `std::uint32_t` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = Graphics::WaitForPending(timeoutMs, reason);
+```
+
+</details>
+
+<details><summary><code>static MeshHandle CreateMesh(const MeshDesc& description, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `description` | `const MeshDesc&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = Graphics::CreateMesh(description, reason);
+```
+
+</details>
+
+<details><summary><code>static TextureHandle CreateTexture(const TextureDesc& description, ByteView pixels, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `description` | `const TextureDesc&` | - |
+| `pixels` | `ByteView` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = Graphics::CreateTexture(description, pixels, reason);
+```
+
+</details>
+
+<details><summary><code>static RenderTextureHandle CreateRenderTexture(const RenderTextureDesc& description, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `description` | `const RenderTextureDesc&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = Graphics::CreateRenderTexture(description, reason);
+```
+
+</details>
+
+<details><summary><code>static MaterialHandle CreateMaterial(const MaterialDesc& description, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `description` | `const MaterialDesc&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = Graphics::CreateMaterial(description, reason);
+```
+
+</details>
+
+<details><summary><code>static GraphicsBufferHandle CreateBuffer(const BufferDesc& description, ByteView bytes, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `description` | `const BufferDesc&` | - |
+| `bytes` | `ByteView` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = Graphics::CreateBuffer(description, bytes, reason);
+```
+
+</details>
+
+<details><summary><code>static ProgramHandle CreateProgram(const ProgramDesc& description, std::string& reason)</code></summary>
+
+Creates an immutable generic shader program. The backend compiles or reflects it immediately; failure leaves no program registered.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `description` | `const ProgramDesc&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = Graphics::CreateProgram(description, reason);
+```
+
+</details>
+
+<details><summary><code>static ComputeProgramHandle CreateComputeProgram(const ComputeProgramDesc& description, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `description` | `const ComputeProgramDesc&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = Graphics::CreateComputeProgram(description, reason);
+```
+
+</details>
+
+<details><summary><code>static ComputeTextureHandle CreateComputeTexture(const ComputeTextureDesc& description, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `description` | `const ComputeTextureDesc&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = Graphics::CreateComputeTexture(description, reason);
+```
+
+</details>
+
+<details><summary><code>static bool ReadComputeTexture(ComputeTextureHandle texture, void* output, std::size_t rowPitch, std::size_t bytes, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `texture` | `ComputeTextureHandle` | - |
+| `output` | `void*` | - |
+| `rowPitch` | `std::size_t` | - |
+| `bytes` | `std::size_t` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = Graphics::ReadComputeTexture(texture, output, rowPitch, bytes, reason);
+```
+
+</details>
+
+<details><summary><code>static void Destroy(ComputeTextureHandle texture)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `texture` | `ComputeTextureHandle` | - |
+
+```cpp
+Graphics::Destroy(texture);
+```
+
+</details>
+
+<details><summary><code>static GraphicsResult DispatchCompute(ComputeProgramHandle program, const ComputeBufferBinding* bindings, std::uint32_t bindingCount, std::uint32_t groupsX, std::uint32_t groupsY, std::uint32_t groupsZ)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `program` | `ComputeProgramHandle` | - |
+| `bindings` | `const ComputeBufferBinding*` | - |
+| `bindingCount` | `std::uint32_t` | - |
+| `groupsX` | `std::uint32_t` | - |
+| `groupsY` | `std::uint32_t` | - |
+| `groupsZ` | `std::uint32_t` | - |
+
+```cpp
+auto result = Graphics::DispatchCompute(program, bindings, bindingCount, groupsX, groupsY, groupsZ);
+```
+
+</details>
+
+<details><summary><code>static GraphicsResult DispatchCompute(ComputeProgramHandle program, const ComputeBindings& bindings, std::uint32_t groupsX, std::uint32_t groupsY, std::uint32_t groupsZ)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `program` | `ComputeProgramHandle` | - |
+| `bindings` | `const ComputeBindings&` | - |
+| `groupsX` | `std::uint32_t` | - |
+| `groupsY` | `std::uint32_t` | - |
+| `groupsZ` | `std::uint32_t` | - |
+
+```cpp
+auto result = Graphics::DispatchCompute(program, bindings, groupsX, groupsY, groupsZ);
+```
+
+</details>
+
+<details><summary><code>static GraphicsResult DispatchComputeAsync(ComputeProgramHandle program, const ComputeBindings& bindings, std::uint32_t groupsX, std::uint32_t groupsY, std::uint32_t groupsZ, ComputeFence& fence)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `program` | `ComputeProgramHandle` | - |
+| `bindings` | `const ComputeBindings&` | - |
+| `groupsX` | `std::uint32_t` | - |
+| `groupsY` | `std::uint32_t` | - |
+| `groupsZ` | `std::uint32_t` | - |
+| `fence` | `ComputeFence&` | - |
+
+```cpp
+auto result = Graphics::DispatchComputeAsync(program, bindings, groupsX, groupsY, groupsZ, fence);
+```
+
+</details>
+
+<details><summary><code>static GraphicsResult DispatchComputeAsync(ComputeProgramHandle program, const ComputeBindings& bindings, std::uint32_t groupsX, std::uint32_t groupsY, std::uint32_t groupsZ, const GraphicsFence* waitFor, ComputeFence& fence)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `program` | `ComputeProgramHandle` | - |
+| `bindings` | `const ComputeBindings&` | - |
+| `groupsX` | `std::uint32_t` | - |
+| `groupsY` | `std::uint32_t` | - |
+| `groupsZ` | `std::uint32_t` | - |
+| `waitFor` | `const GraphicsFence*` | - |
+| `fence` | `ComputeFence&` | - |
+
+```cpp
+auto result = Graphics::DispatchComputeAsync(program, bindings, groupsX, groupsY, groupsZ, waitFor, fence);
+```
+
+</details>
+
+<details><summary><code>static GraphicsResult DispatchComputeAsync(ComputeProgramHandle program, const ComputeBindings& bindings, std::uint32_t groupsX, std::uint32_t groupsY, std::uint32_t groupsZ, const ComputeFence* waitFor, ComputeFence& fence)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `program` | `ComputeProgramHandle` | - |
+| `bindings` | `const ComputeBindings&` | - |
+| `groupsX` | `std::uint32_t` | - |
+| `groupsY` | `std::uint32_t` | - |
+| `groupsZ` | `std::uint32_t` | - |
+| `waitFor` | `const ComputeFence*` | - |
+| `fence` | `ComputeFence&` | - |
+
+```cpp
+auto result = Graphics::DispatchComputeAsync(program, bindings, groupsX, groupsY, groupsZ, waitFor, fence);
+```
+
+</details>
+
+<details><summary><code>static bool WriteBuffer(GraphicsBufferHandle buffer, ByteView bytes, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `buffer` | `GraphicsBufferHandle` | - |
+| `bytes` | `ByteView` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = Graphics::WriteBuffer(buffer, bytes, reason);
+```
+
+</details>
+
+<details><summary><code>static bool ReadBuffer(GraphicsBufferHandle buffer, void* output, std::size_t bytes, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `buffer` | `GraphicsBufferHandle` | - |
+| `output` | `void*` | - |
+| `bytes` | `std::size_t` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = Graphics::ReadBuffer(buffer, output, bytes, reason);
+```
+
+</details>
+
+<details><summary><code>static void Destroy(MeshHandle handle)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `handle` | `MeshHandle` | - |
+
+```cpp
+Graphics::Destroy(handle);
+```
+
+</details>
+
+<details><summary><code>static void Destroy(TextureHandle handle)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `handle` | `TextureHandle` | - |
+
+```cpp
+Graphics::Destroy(handle);
+```
+
+</details>
+
+<details><summary><code>static void Destroy(RenderTextureHandle handle)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `handle` | `RenderTextureHandle` | - |
+
+```cpp
+Graphics::Destroy(handle);
+```
+
+</details>
+
+<details><summary><code>static void Destroy(MaterialHandle handle)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `handle` | `MaterialHandle` | - |
+
+```cpp
+Graphics::Destroy(handle);
+```
+
+</details>
+
+<details><summary><code>static void Destroy(GraphicsBufferHandle handle)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `handle` | `GraphicsBufferHandle` | - |
+
+```cpp
+Graphics::Destroy(handle);
+```
+
+</details>
+
+<details><summary><code>static void Destroy(ProgramHandle handle)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `handle` | `ProgramHandle` | - |
+
+```cpp
+Graphics::Destroy(handle);
+```
+
+</details>
+
+<details><summary><code>static void Destroy(ComputeProgramHandle handle)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `handle` | `ComputeProgramHandle` | - |
+
+```cpp
+Graphics::Destroy(handle);
+```
+
+</details>
+
+<details><summary><code>static const SystemInfoSnapshot& Info()</code></summary>
+
+```cpp
+auto result = Graphics::Info();
+```
+
+</details>
+
+<details><summary><code>static GraphicsStats Stats()</code></summary>
+
+```cpp
+auto result = Graphics::Stats();
+```
+
+</details>
+
+---
+
+### GraphicsBufferHandle
+
+*结构体*
+
+不透明通用缓冲句柄；由 Graphics::CreateBuffer 返回。
+
+```cpp
+struct GraphicsBufferHandle
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:175`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L175)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `std::uint64_t` | `0` | - |
+
+**方法**
+
+<details><summary><code>explicit operator bool() const</code></summary>
+
+</details>
+
+---
+
+### GraphicsCamera
+
+*结构体*
+
+手动相机参数：position/rotation/distance/fov/perspective、逐通道 Bezier interpolation，以及可选的 parentModel/parentBone（通过模型骨骼 attachment 组合相机世界变换）。
+
+```cpp
+struct GraphicsCamera
+```
+
+来源：[`include/mikudancestudio/graphics_scene.hpp:29`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_scene.hpp#L29)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `position` | `std::array<float, 3>` | `{}` | - |
+| `rotation` | `std::array<float, 3>` | `{}` | - |
+| `distance` | `float` | `-45` | - |
+| `fov` | `float` | `45` | - |
+| `perspective` | `std::uint8_t` | `0` | - |
+| `interpolation` | `std::array<std::array<std::uint8_t, 4>, 6>` | `{}` | Per-channel Bezier controls x1,x2,y1,y2: position xyz, rotation, distance, fov. All-zero is linear. |
+| `parentModel` | `std::int32_t` | `-1` | Read back by CurrentCamera; SetCamera/SetCameraKey reject explicit parent overrides until bone-attached camera editing is supported. |
+| `parentBone` | `std::int32_t` | `-1` | - |
+
+---
+
+### GraphicsDeviceType
+
+*枚举*
+
+应用层可见的后端类别，用于诊断与能力查询；不携带原生设备或句柄。
+
+```cpp
+enum class GraphicsDeviceType
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:10`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L10)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `Unknown` | `0` | - |
+| `Null` | `1` | - |
+| `Direct3D9` | `2` | - |
+| `Direct3D11` | `3` | - |
+| `Direct3D12` | `4` | - |
+| `Vulkan` | `5` | - |
+| `Metal` | `6` | - |
+
+---
+
+### GraphicsFeatures
+
+*结构体*
+
+已实现的图形特性开关；`copyTexture` 只在后端实现精确纹理拷贝时为 true，不报告 API 理论能力。
+
+```cpp
+struct GraphicsFeatures
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:257`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L257)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `compute` | `bool` | `false` | - |
+| `instancing` | `bool` | `false` | - |
+| `asyncCompute` | `bool` | `false` | - |
+| `multisampledTextures` | `bool` | `false` | - |
+| `wireframe` | `bool` | `false` | - |
+| `offscreen` | `bool` | `false` | - |
+| `presentation` | `bool` | `false` | - |
+| `history` | `bool` | `false` | - |
+| `copyTexture` | `bool` | `false` | - |
+| `graphicsFence` | `bool` | `false` | - |
+
+---
+
+### GraphicsFence
+
+*结构体*
+
+公共不透明完成令牌：Submit 成功后返回；IsComplete 轮询、Wait 等待并收集当前帧，ReadTarget 也会等待。业务层不应在渲染线程长期阻塞等待。
+
+```cpp
+struct GraphicsFence
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:287`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L287)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `std::uint64_t` | `0` | - |
+
+**方法**
+
+<details><summary><code>bool IsValid() const</code></summary>
+
+```cpp
+auto result = graphicsFence.IsValid();
+```
+
+</details>
+
+<details><summary><code>bool IsComplete() const</code></summary>
+
+```cpp
+auto result = graphicsFence.IsComplete();
+```
+
+</details>
+
+<details><summary><code>bool Wait(std::uint32_t timeoutMs)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `timeoutMs` | `std::uint32_t` | - |
+
+```cpp
+auto result = graphicsFence.Wait(timeoutMs);
+```
+
+</details>
+
+---
+
+### GraphicsFenceType
+
+*枚举*
+
+GraphicsFence 的同步类型：图形队列或异步队列。
+
+```cpp
+enum class GraphicsFenceType
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:98`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L98)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `GraphicsQueueSynchronisation` | `0` | - |
+| `AsyncQueueSynchronisation` | `1` | - |
+
+---
+
+### GraphicsFormat
+
+*枚举*
+
+公共纹理/渲染目标格式；由 Graphics 层映射到 RHI 内部格式，sRGB 与线性 UNORM 分开表达。
+
+```cpp
+enum class GraphicsFormat
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:19`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L19)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `Rgba8Unorm` | `0` | - |
+| `Rgba8Srgb` | `1` | - |
+| `R8Unorm` | `2` | - |
+| `R32Float` | `3` | - |
+| `Rgba16Float` | `4` | - |
+| `Depth24Stencil8` | `5` | - |
+| `Depth32FloatStencil8` | `6` | - |
+
+---
+
+### GraphicsHost
+
+*类*
+
+宿主生命周期边界：离屏或窗口上下文、帧提交/回读/释放、LiveFrameCount/PendingFrameCount/MemoryStats；普通应用不接触 Device/Swapchain。
+
+```cpp
+class GraphicsHost
+```
+
+来源：[`include/mikudancestudio/graphics_host.hpp:65`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_host.hpp#L65)
+
+**方法**
+
+<details><summary><code>static std::unique_ptr<GraphicsHost> CreateOffscreen(std::uint32_t width, std::uint32_t height, GraphicsDeviceType deviceType, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `width` | `std::uint32_t` | - |
+| `height` | `std::uint32_t` | - |
+| `deviceType` | `GraphicsDeviceType` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = GraphicsHost::CreateOffscreen(width, height, deviceType, reason);
+```
+
+</details>
+
+<details><summary><code>static std::unique_ptr<GraphicsHost> CreateForWindow(const GraphicsWindowDesc& window, GraphicsDeviceType deviceType, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `window` | `const GraphicsWindowDesc&` | - |
+| `deviceType` | `GraphicsDeviceType` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = GraphicsHost::CreateForWindow(window, deviceType, reason);
+```
+
+</details>
+
+<details><summary><code>~GraphicsHost()</code></summary>
+
+</details>
+
+<details><summary><code>GraphicsHost(const GraphicsHost&) = delete</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const GraphicsHost&` | - |
+
+```cpp
+GraphicsHost instance(graphicsHost);
+```
+
+</details>
+
+<details><summary><code>GraphicsHost& operator=(const GraphicsHost&) = delete</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const GraphicsHost&` | - |
+
+</details>
+
+<details><summary><code>bool BeginFrame(std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsHost.BeginFrame(reason);
+```
+
+</details>
+
+<details><summary><code>bool EndFrame(std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsHost.EndFrame(reason);
+```
+
+</details>
+
+<details><summary><code>bool ReadTarget(RenderTextureHandle target, RenderTargetReadback& readback, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `target` | `RenderTextureHandle` | - |
+| `readback` | `RenderTargetReadback&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsHost.ReadTarget(target, readback, reason);
+```
+
+</details>
+
+<details><summary><code>bool ReadTarget(const SceneFrame& frame, RenderTargetReadback& readback, std::string& reason)</code></summary>
+
+Explicit scene namespace; avoids relying on the most recently submitted scene when several SceneFrames are alive.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `frame` | `const SceneFrame&` | - |
+| `readback` | `RenderTargetReadback&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsHost.ReadTarget(frame, readback, reason);
+```
+
+</details>
+
+<details><summary><code>bool ReadPresentation(RenderTargetReadback& readback, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `readback` | `RenderTargetReadback&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsHost.ReadPresentation(readback, reason);
+```
+
+</details>
+
+<details><summary><code>bool SubmitFrame(const SceneFrame& frame, GraphicsFence* fence, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `frame` | `const SceneFrame&` | - |
+| `fence` | `GraphicsFence*` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsHost.SubmitFrame(frame, fence, reason);
+```
+
+</details>
+
+<details><summary><code>bool SubmitCommandBuffer(CommandBuffer& commands, GraphicsFence* fence, std::string& reason)</code></summary>
+
+Execute a compiled CommandBuffer through the public scheduling path and finish the implicit frame. Caller must not have BeginFrame active.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `commands` | `CommandBuffer&` | - |
+| `fence` | `GraphicsFence*` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsHost.SubmitCommandBuffer(commands, fence, reason);
+```
+
+</details>
+
+<details><summary><code>bool SubmitCommandBuffer(CommandBuffer& commands, GraphicsFence* fence, const ComputeFence* waitForCompute, std::string& reason)</code></summary>
+
+Add a GPU dependency from the graphics submission to an outstanding asynchronous compute fence. The graphics queue waits on the compute timeline semaphore; no CPU wait is performed.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `commands` | `CommandBuffer&` | - |
+| `fence` | `GraphicsFence*` | - |
+| `waitForCompute` | `const ComputeFence*` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsHost.SubmitCommandBuffer(commands, fence, waitForCompute, reason);
+```
+
+</details>
+
+<details><summary><code>bool WaitForPending(std::uint32_t timeoutMs, std::string& reason)</code></summary>
+
+Wait for all submissions started by this host/runtime (including non-blocking ExecuteCommandBufferAsync work) to complete.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `timeoutMs` | `std::uint32_t` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsHost.WaitForPending(timeoutMs, reason);
+```
+
+</details>
+
+<details><summary><code>bool UnloadScene(std::uint64_t scene, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `scene` | `std::uint64_t` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsHost.UnloadScene(scene, reason);
+```
+
+</details>
+
+<details><summary><code>bool ReleaseFrame(const SceneFrame& frame, std::string& reason)</code></summary>
+
+Release one frame's render-scene resources; later frames of the same logical scene remain readable.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `frame` | `const SceneFrame&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsHost.ReleaseFrame(frame, reason);
+```
+
+</details>
+
+<details><summary><code>std::size_t LiveFrameCount() const</code></summary>
+
+Diagnostic counts: submitted-but-unreleased frame namespaces and submitted-but-not-yet-collected frames.
+
+```cpp
+auto result = graphicsHost.LiveFrameCount();
+```
+
+</details>
+
+<details><summary><code>std::size_t PendingFrameCount() const</code></summary>
+
+```cpp
+auto result = graphicsHost.PendingFrameCount();
+```
+
+</details>
+
+<details><summary><code>GraphicsMemoryStats MemoryStats() const</code></summary>
+
+Backend-owned device memory when available; zeros for non-Vulkan.
+
+```cpp
+auto result = graphicsHost.MemoryStats();
+```
+
+</details>
+
+<details><summary><code>bool RegisterTarget(RenderTextureHandle target, const RenderTextureDesc& description, std::string& reason)</code></summary>
+
+Register a target produced by an external/SceneFrame path so a RenderGraph can import and sample it. The target id must match the renderer's scene namespace and inverted extent.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `target` | `RenderTextureHandle` | - |
+| `description` | `const RenderTextureDesc&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsHost.RegisterTarget(target, description, reason);
+```
+
+</details>
+
+<details><summary><code>bool RegisterFrameTargets(const SceneFrame& frame, std::string& reason)</code></summary>
+
+Register every target of a compiled SceneFrame so a RenderGraph can import and replay it.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `frame` | `const SceneFrame&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsHost.RegisterFrameTargets(frame, reason);
+```
+
+</details>
+
+<details><summary><code>bool Resize(std::uint32_t width, std::uint32_t height, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `width` | `std::uint32_t` | - |
+| `height` | `std::uint32_t` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsHost.Resize(width, height, reason);
+```
+
+</details>
+
+<details><summary><code>bool Present(std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsHost.Present(reason);
+```
+
+</details>
+
+<details><summary><code>GraphicsDeviceType DeviceType() const</code></summary>
+
+```cpp
+auto result = graphicsHost.DeviceType();
+```
+
+</details>
+
+<details><summary><code>SystemInfoSnapshot Info() const</code></summary>
+
+```cpp
+auto result = graphicsHost.Info();
+```
+
+</details>
+
+---
+
+### GraphicsMemoryStats
+
+*结构体*
+
+后端内存只读统计：当前 allocatedBytes 与峰值 peakAllocatedBytes；Vulkan 为 backend-owned VkDeviceMemory，非 Vulkan 返回零。
+
+> Host-only lifetime owner. Applications record through CommandBuffer/Graphics; device and swapchain details stay inside the implementation.
+
+```cpp
+struct GraphicsMemoryStats
+```
+
+来源：[`include/mikudancestudio/graphics_host.hpp:60`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_host.hpp#L60)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `allocatedBytes` | `std::uint64_t` | `0` | - |
+| `peakAllocatedBytes` | `std::uint64_t` | `0` | - |
+
+---
+
+### GraphicsModelMotion
+
+*结构体*
+
+按模型槽的 VMD 动作描述：slot 为槽号，path 为动作文件；独立模型走 MotionClip，PMM 场景通过 session 轨道替换。
+
+```cpp
+struct GraphicsModelMotion
+```
+
+来源：[`include/mikudancestudio/graphics_scene.hpp:24`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_scene.hpp#L24)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `slot` | `std::uint8_t` | `1` | - |
+| `path` | `std::filesystem::path` | - | - |
+
+---
+
+### GraphicsModelSlot
+
+*结构体*
+
+PMM 显式模型槽：slot 为 PMM 槽号，path 为该槽模型文件；优先于按位置排列的 modelPaths。
+
+```cpp
+struct GraphicsModelSlot
+```
+
+来源：[`include/mikudancestudio/graphics_scene.hpp:19`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_scene.hpp#L19)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `slot` | `std::uint8_t` | `1` | - |
+| `path` | `std::filesystem::path` | - | - |
+
+---
+
+### GraphicsResult
+
+*结构体*
+
+执行/创建结果：success 加可读 reason；失败不产生半帧。
+
+```cpp
+struct GraphicsResult
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:264`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L264)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `success` | `bool` | `false` | - |
+| `reason` | `std::string` | - | - |
+
+**方法**
+
+<details><summary><code>explicit operator bool() const</code></summary>
+
+</details>
+
+---
+
+### GraphicsScene
+
+*类*
+
+公共场景封装：加载 PMX/PMM、播放/相机、Build（self-shadow 有效时走 ShadowGraph，否则 legacy）、BuildLegacy、BuildWithShadowGraph、BuildCommandBuffer 和 BuildShadowFrame。
+
+> Scene-layer convenience above Graphics: loads one PMX model and produces immutable SceneFrames. It owns CPU scene state, never a Device or Swapchain.
+
+```cpp
+class GraphicsScene
+```
+
+来源：[`include/mikudancestudio/graphics_scene.hpp:67`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_scene.hpp#L67)
+
+**构建 Legacy 与 ShadowGraph 两个 A/B 帧**
+
+```cpp
+SceneFrame legacy, mainFrame, shadowFrame;
+scene->BuildLegacy(legacy, reason);
+scene->BuildWithShadowGraph(mainFrame, shadowFrame, reason, true);
+mainFrame.AttachShadowFrame(std::move(shadowFrame));
+host->SubmitFrame(mainFrame, &fence, reason);
+```
+
+**注意**
+
+- Build 在 self-shadow 有效时走 ShadowGraph producer，关闭自阴影或编辑器暂停帧回退 legacy。
+- BuildWithShadowGraph 的主/阴影帧共享 SceneRenderer namespace，必须按 producer → consumer 顺序提交。
+- AttachShadowFrame 后 SubmitFrame 会自动等待 shadow producer 完成，再提交主帧。
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `kDefaultAdvanceFrameLimit` | `std::uint32_t` | `1000000` | - |
+
+**方法**
+
+<details><summary><code>static std::unique_ptr<GraphicsScene> Load(const GraphicsSceneDesc& description, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `description` | `const GraphicsSceneDesc&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = GraphicsScene::Load(description, reason);
+```
+
+</details>
+
+<details><summary><code>~GraphicsScene()</code></summary>
+
+</details>
+
+<details><summary><code>GraphicsScene(const GraphicsScene&) = delete</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const GraphicsScene&` | - |
+
+```cpp
+GraphicsScene instance(graphicsScene);
+```
+
+</details>
+
+<details><summary><code>GraphicsScene& operator=(const GraphicsScene&) = delete</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const GraphicsScene&` | - |
+
+</details>
+
+<details><summary><code>bool Seek(std::uint32_t frame, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `frame` | `std::uint32_t` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsScene.Seek(frame, reason);
+```
+
+</details>
+
+<details><summary><code>bool Advance(std::string& reason)</code></summary>
+
+Advance one frame; explicit playback trim wins over track-length bounds.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsScene.Advance(reason);
+```
+
+</details>
+
+<details><summary><code>bool AdvanceTime(double seconds, std::string& reason)</code></summary>
+
+Convert elapsed seconds to whole frames using the scene's FPS limit.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `seconds` | `double` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsScene.AdvanceTime(seconds, reason);
+```
+
+</details>
+
+<details><summary><code>void ResetPlaybackClock()</code></summary>
+
+Drop retained sub-frame time, e.g. after an explicit Seek.
+
+```cpp
+graphicsScene.ResetPlaybackClock();
+```
+
+</details>
+
+<details><summary><code>void SetAdvanceFrameLimit(std::uint32_t frames)</code></summary>
+
+Maximum frames one AdvanceTime call may advance (default 1,000,000).
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `frames` | `std::uint32_t` | - |
+
+```cpp
+graphicsScene.SetAdvanceFrameLimit(frames);
+```
+
+</details>
+
+<details><summary><code>std::uint32_t AdvanceFrameLimit() const</code></summary>
+
+```cpp
+auto result = graphicsScene.AdvanceFrameLimit();
+```
+
+</details>
+
+<details><summary><code>void SetPlaybackLoop(bool enabled)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `enabled` | `bool` | - |
+
+```cpp
+graphicsScene.SetPlaybackLoop(enabled);
+```
+
+</details>
+
+<details><summary><code>bool PlaybackLoop() const</code></summary>
+
+```cpp
+auto result = graphicsScene.PlaybackLoop();
+```
+
+</details>
+
+<details><summary><code>bool Build(SceneFrame& frame, std::string& reason) const</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `frame` | `SceneFrame&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsScene.Build(frame, reason);
+```
+
+</details>
+
+<details><summary><code>bool BuildLegacy(SceneFrame& frame, std::string& reason) const</code></summary>
+
+Legacy path retained for A/B and compatibility: shadow cast is embedded in the full scene frame instead of produced by ShadowGraph.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `frame` | `SceneFrame&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsScene.BuildLegacy(frame, reason);
+```
+
+</details>
+
+<details><summary><code>bool BuildShadowFrame(SceneFrame& frame, RenderTextureHandle& shadowTarget, std::string& reason) const</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `frame` | `SceneFrame&` | - |
+| `shadowTarget` | `RenderTextureHandle&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsScene.BuildShadowFrame(frame, shadowTarget, reason);
+```
+
+</details>
+
+<details><summary><code>bool BuildWithShadowGraph(SceneFrame& mainFrame, SceneFrame& shadowFrame, std::string& reason, bool forceShadow = false) const</code></summary>
+
+Build a shadow-only ShadowGraph frame and the full scene frame using that shadow target. Both frames share a SceneRenderer namespace and must be submitted in shadow -> main order.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `mainFrame` | `SceneFrame&` | - |
+| `shadowFrame` | `SceneFrame&` | - |
+| `reason` | `std::string&` | - |
+| `forceShadow` | `bool` | `false` |
+
+```cpp
+auto result = graphicsScene.BuildWithShadowGraph(mainFrame, shadowFrame, reason, forceShadow);
+```
+
+</details>
+
+<details><summary><code>bool BuildCommandBuffer(CommandBuffer& commands, RenderTextureHandle& target, std::string& reason) const</code></summary>
+
+Compile the current scene frame into the public command-buffer transport. Stage 1 carries an already compiled scene payload; submission goes through Graphics::ExecuteCommandBuffer/Submit rather than GraphicsHost::SubmitFrame.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `commands` | `CommandBuffer&` | - |
+| `target` | `RenderTextureHandle&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsScene.BuildCommandBuffer(commands, target, reason);
+```
+
+</details>
+
+<details><summary><code>std::uint64_t SceneId() const</code></summary>
+
+```cpp
+auto result = graphicsScene.SceneId();
+```
+
+</details>
+
+<details><summary><code>std::uint32_t FrameCount() const</code></summary>
+
+Highest camera/model VMD frame + 1; zero when no motion track is loaded.
+
+```cpp
+auto result = graphicsScene.FrameCount();
+```
+
+</details>
+
+<details><summary><code>bool HasFrameRange() const</code></summary>
+
+False when no VMD/manual-key range is known; Seek is then delegated to the runtime without a public upper bound.
+
+```cpp
+auto result = graphicsScene.HasFrameRange();
+```
+
+</details>
+
+<details><summary><code>bool PlaybackRange(std::uint32_t& start, std::uint32_t& end) const</code></summary>
+
+PMM playback trim from the session timeline; false for standalone scenes or invalid/empty ranges.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `start` | `std::uint32_t&` | - |
+| `end` | `std::uint32_t&` | - |
+
+```cpp
+auto result = graphicsScene.PlaybackRange(start, end);
+```
+
+</details>
+
+<details><summary><code>bool SetPlaybackRange(std::uint32_t start, std::uint32_t end, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `start` | `std::uint32_t` | - |
+| `end` | `std::uint32_t` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsScene.SetPlaybackRange(start, end, reason);
+```
+
+</details>
+
+<details><summary><code>bool SaveScene(const std::filesystem::path& path, std::string& reason) const</code></summary>
+
+Persist the current PMM session (timeline/camera edits) to a file.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `path` | `const std::filesystem::path&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsScene.SaveScene(path, reason);
+```
+
+</details>
+
+<details><summary><code>void ClearPlaybackRange()</code></summary>
+
+Remove the explicit playback trim; Seek is bounded by FrameCount only.
+
+```cpp
+graphicsScene.ClearPlaybackRange();
+```
+
+</details>
+
+<details><summary><code>std::uint32_t CurrentFrame() const</code></summary>
+
+```cpp
+auto result = graphicsScene.CurrentFrame();
+```
+
+</details>
+
+<details><summary><code>bool SetPhysicsMode(unsigned mode, std::string& reason)</code></summary>
+
+Delegate to the CPU runtime's physics mode (0 off, 1 on).
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `mode` | `unsigned` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsScene.SetPhysicsMode(mode, reason);
+```
+
+</details>
+
+<details><summary><code>bool SetFpsLimit(unsigned limit, std::string& reason)</code></summary>
+
+PMM FPS limit (30/60/1000); not a frame-range limit.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `limit` | `unsigned` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsScene.SetFpsLimit(limit, reason);
+```
+
+</details>
+
+<details><summary><code>bool SetPhysicsFloor(bool enabled, std::string& reason)</code></summary>
+
+Physics floor/collision ground; rendering floor visibility is separate.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `enabled` | `bool` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsScene.SetPhysicsFloor(enabled, reason);
+```
+
+</details>
+
+<details><summary><code>bool SetCamera(const GraphicsCamera& camera, std::string& reason)</code></summary>
+
+Manual camera override for frames built after this call. A loaded camera VMD still wins on subsequent Seek calls.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `camera` | `const GraphicsCamera&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsScene.SetCamera(camera, reason);
+```
+
+</details>
+
+<details><summary><code>bool SetCameraKey(std::uint32_t frame, const GraphicsCamera& camera, std::string& reason)</code></summary>
+
+Manual camera keyframes; applied by Seek when no camera VMD is loaded.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `frame` | `std::uint32_t` | - |
+| `camera` | `const GraphicsCamera&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsScene.SetCameraKey(frame, camera, reason);
+```
+
+</details>
+
+<details><summary><code>bool RemoveCameraKey(std::uint32_t frame, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `frame` | `std::uint32_t` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = graphicsScene.RemoveCameraKey(frame, reason);
+```
+
+</details>
+
+<details><summary><code>bool CurrentCamera(GraphicsCamera& camera) const</code></summary>
+
+Effective camera for the current frame when a manual/camera override is active; false when the scene uses its default/session camera only.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `camera` | `GraphicsCamera&` | - |
+
+```cpp
+auto result = graphicsScene.CurrentCamera(camera);
+```
+
+</details>
+
+<details><summary><code>bool HasCameraOverride() const</code></summary>
+
+```cpp
+auto result = graphicsScene.HasCameraOverride();
+```
+
+</details>
+
+<details><summary><code>bool HasFixedCamera() const</code></summary>
+
+```cpp
+auto result = graphicsScene.HasFixedCamera();
+```
+
+</details>
+
+<details><summary><code>bool HasCameraKeys() const</code></summary>
+
+```cpp
+auto result = graphicsScene.HasCameraKeys();
+```
+
+</details>
+
+<details><summary><code>bool ClearCameraKeys()</code></summary>
+
+Remove manual camera keys while retaining a fixed camera override.
+
+```cpp
+auto result = graphicsScene.ClearCameraKeys();
+```
+
+</details>
+
+<details><summary><code>void ClearCameraOverride()</code></summary>
+
+Drop fixed/manual camera keys and restore the session/default camera.
+
+```cpp
+graphicsScene.ClearCameraOverride();
+```
+
+</details>
+
+**相关类型**：`graphics::GraphicsSceneDesc`、`graphics::SceneFrame`
+
+---
+
+### GraphicsSceneDesc
+
+*结构体*
+
+场景加载描述：scenePath/modelPath/modelPaths/modelSlots、cameraMotionPath/modelMotionPath、assetsDirectory、尺寸与 enforcePlaybackRange（加载时恢复 PMM 裁剪为强制约束）。
+
+```cpp
+struct GraphicsSceneDesc
+```
+
+来源：[`include/mikudancestudio/graphics_scene.hpp:44`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_scene.hpp#L44)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `modelPath` | `std::filesystem::path` | - | - |
+| `assetsDirectory` | `std::filesystem::path` | - | - |
+| `enforcePlaybackRange` | `bool` | `false` | Restore PMM timeline playback trim as an enforced range on load. |
+| `scenePath` | `std::filesystem::path` | - | Optional PMM scene; modelPath supplies the fallback resolved model bytes. |
+| `modelPaths` | `std::vector<std::filesystem::path>` | - | Optional PMM slot mapping: index N-1 supplies slot N. Missing entries fall back to modelPath. |
+| `modelSlots` | `std::vector<GraphicsModelSlot>` | - | Explicit PMM slot mapping; takes precedence over modelPaths. |
+| `modelMotions` | `std::vector<GraphicsModelMotion>` | - | Optional per-slot VMD action tracks. |
+| `cameraMotionPath` | `std::filesystem::path` | - | Optional VMD camera track; applied as a standalone camera override. |
+| `modelMotionPath` | `std::filesystem::path` | - | Optional model VMD bound to slot 0. |
+| `width` | `std::uint32_t` | `128` | - |
+| `height` | `std::uint32_t` | `128` | - |
+
+---
+
+### GraphicsStats
+
+*结构体*
+
+应用层执行统计：执行次数、编译帧数、校验失败、命令/Pass 数与池字节。
+
+```cpp
+struct GraphicsStats
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:270`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L270)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `executions` | `std::uint64_t` | `0` | - |
+| `compiledFrames` | `std::uint64_t` | `0` | - |
+| `validationFailures` | `std::uint64_t` | `0` | - |
+| `commandsRecorded` | `std::uint64_t` | `0` | - |
+| `compiledPasses` | `std::uint64_t` | `0` | - |
+| `poolBytes` | `std::size_t` | `0` | - |
+
+---
+
+### GraphicsWindowDesc
+
+*结构体*
+
+窗口宿主创建参数：系统、原生窗口句柄、XCB/Wayland display 指针和初始客户区尺寸；句柄生命周期由宿主保证。
+
+```cpp
+struct GraphicsWindowDesc
+```
+
+来源：[`include/mikudancestudio/graphics_host.hpp:50`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_host.hpp#L50)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `system` | `GraphicsWindowSystem` | `GraphicsWindowSystem::Xcb` | - |
+| `handle` | `std::uintptr_t` | `0` | - |
+| `display` | `std::uintptr_t` | `0` | XCB/Wayland: Display*/wl_display*; Win32/Cocoa/Android: 0. |
+| `width` | `std::uint32_t` | `0` | - |
+| `height` | `std::uint32_t` | `0` | - |
+
+---
+
+### GraphicsWindowSystem
+
+*枚举*
+
+宿主窗口系统枚举：Win32/Cocoa/XCB/Wayland/Android；只出现在 graphics_host.hpp，普通应用不接触原生窗口类型。
+
+```cpp
+enum class GraphicsWindowSystem
+```
+
+来源：[`include/mikudancestudio/graphics_host.hpp:42`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_host.hpp#L42)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `Win32` | `0` | - |
+| `Cocoa` | `1` | - |
+| `Xcb` | `2` | - |
+| `Wayland` | `3` | - |
+| `Android` | `4` | - |
+
+---
+
+### IndexFormat
+
+*枚举*
+
+索引宽度：16 位或 32 位。
+
+```cpp
+enum class IndexFormat
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:51`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L51)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `UInt16` | `0` | - |
+| `UInt32` | `1` | - |
+
+---
+
+### LoadOp
+
+*枚举*
+
+Pass 附件的加载策略：保留、清空或丢弃旧内容。
+
+```cpp
+enum class LoadOp
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:34`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L34)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `Load` | `0` | - |
+| `Clear` | `1` | - |
+| `Discard` | `2` | - |
+
+---
+
+### MaterialDesc
+
+*结构体*
+
+材质描述：内置模型材质或程序化材质，加显式光栅状态。
+
+```cpp
+struct MaterialDesc
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:216`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L216)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `kind` | `MaterialKind` | `MaterialKind::BuiltinModel` | - |
+| `raster` | `RasterState` | - | - |
+| `program` | `std::uint32_t` | `0` | Legacy scene-program id. Applications should use programHandle below; this value remains for internal compiled-scene transport. |
+| `programHandle` | `ProgramHandle` | `{}` | Public custom shader program. Nonzero selects the generic shader path. |
+
+---
+
+### MaterialHandle
+
+*结构体*
+
+不透明材质句柄；由 Graphics::CreateMaterial 返回。
+
+```cpp
+struct MaterialHandle
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:171`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L171)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `std::uint64_t` | `0` | - |
+
+**方法**
+
+<details><summary><code>explicit operator bool() const</code></summary>
+
+</details>
+
+---
+
+### MaterialKind
+
+*枚举*
+
+材质种类：内置模型材质或未来注册的通用着色器程序。
+
+```cpp
+enum class MaterialKind
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:89`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L89)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `BuiltinModel` | `0` | - |
+| `Program` | `1` | - |
+
+---
+
+### Matrix4x4
+
+*结构体*
+
+行主序、行向量约定的 4x4 矩阵；投影深度区间为 D3D 的 [0,1]。
+
+> Row-major, row-vector convention, matching the portable RHI boundary.
+
+```cpp
+struct Matrix4x4
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:135`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L135)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `m` | `float` | `{}` | - |
+
+---
+
+### MeshDesc
+
+*结构体*
+
+网格描述：顶点布局、索引格式与顶点/索引字节；由 Graphics 复制为不可变资源版本。
+
+```cpp
+struct MeshDesc
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:209`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L209)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `layout` | `VertexLayout` | `VertexLayout::PositionNormalUv` | - |
+| `indexFormat` | `IndexFormat` | `IndexFormat::UInt16` | - |
+| `vertices` | `ByteView` | - | - |
+| `indices` | `ByteView` | - | - |
+
+---
+
+### MeshHandle
+
+*结构体*
+
+不透明网格句柄；由 Graphics::CreateMesh 返回，跨 context 使用会被拒绝。
+
+```cpp
+struct MeshHandle
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:159`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L159)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `std::uint64_t` | `0` | - |
+
+**方法**
+
+<details><summary><code>explicit operator bool() const</code></summary>
+
+</details>
+
+---
+
+### PoolStats
+
+*结构体*
+
+CommandBufferPool 统计：获取、释放、复用、分配次数与池字节。
+
+```cpp
+struct PoolStats
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:276`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L276)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `gets` | `std::uint64_t` | `0` | - |
+| `releases` | `std::uint64_t` | `0` | - |
+| `reuses` | `std::uint64_t` | `0` | - |
+| `allocations` | `std::uint64_t` | `0` | - |
+| `bytes` | `std::size_t` | `0` | - |
+
+---
+
+### ProgramDesc
+
+*结构体*
+
+公共图形程序描述：名称、VS/PS 模块、绑定、顶点输入和颜色输出数量。
+
+```cpp
+struct ProgramDesc
+```
+
+来源：[`include/mikudancestudio/graphics/program.hpp:73`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L73)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `name` | `std::string` | - | - |
+| `vertex` | `ShaderModule` | `{ShaderStage::Vertex}` | - |
+| `pixel` | `ShaderModule` | `{ShaderStage::Pixel}` | - |
+| `bindings` | `std::vector<ShaderBinding>` | - | - |
+| `inputs` | `std::vector<ShaderVertexInput>` | - | - |
+| `colorOutputs` | `std::vector<std::uint32_t>` | `{4}` | Number of float components written to each SV_TargetN output. |
+
+---
+
+### ProgramHandle
+
+*结构体*
+
+公共图形程序句柄；由 `Graphics::CreateProgram` 创建，销毁后不可再用。
+
+```cpp
+struct ProgramHandle
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:179`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L179)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `std::uint64_t` | `0` | - |
+
+**方法**
+
+<details><summary><code>explicit operator bool() const</code></summary>
+
+</details>
+
+---
+
+### RasterState
+
+*结构体*
+
+公共光栅状态：深度测试/写入、比较函数、混合因子、剔除与线框；与 RHI 的 BatchRasterState 对应。
+
+```cpp
+struct RasterState
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:150`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L150)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `depthTest` | `bool` | `true` | - |
+| `depthWrite` | `bool` | `true` | - |
+| `alphaBlend` | `bool` | `true` | - |
+| `depthCompare` | `CompareOp` | `CompareOp::LessEqual` | - |
+| `sourceBlend` | `BlendFactor` | `BlendFactor::SourceAlpha` | - |
+| `destinationBlend` | `BlendFactor` | `BlendFactor::InvSourceAlpha` | - |
+| `cull` | `CullMode` | `CullMode::CounterClockwise` | - |
+| `wireframe` | `bool` | `false` | - |
+
+---
+
+### RenderGraph
+
+*类*
+
+公共 RenderGraph 对象：Begin/End、导入/创建/持久导出纹理、graph buffer、共享 Scene namespace、AddPass、SetFinalOutput、Compile/Execute 和统计。
+
+> A graph is built from imported/graph-owned render textures and ordered passes. Compile lowers the graph through the existing Graphics command compiler into one command buffer; Execute is the convenience compile+submit path. The graph never owns a Device or a SceneRenderer.
+
+```cpp
+class RenderGraph
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:219`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L219)
+
+**编译并提交一个类式 Pass 图**
+
+```cpp
+RenderGraph graph;
+if (!graph.Begin(reason))
+    return false;
+
+auto target = graph.CreatePersistentTexture(desc);
+graph.AddPass<ClearPass>("clear", target);
+graph.SetFinalOutput(target);
+
+if (!graph.End(reason))
+    return false;
+
+CommandBuffer commands;
+RenderTextureHandle finalTarget;
+if (!graph.Compile(commands, finalTarget, reason))
+    return false;
+host.SubmitCommandBuffer(commands, &fence, reason);
+```
+
+**注意**
+
+- Graph 每帧重建；Begin 后创建的 handle 只在当前图生命周期内有效。
+- 导入纹理由调用方持有，必须保持到提交完成；持久纹理由图析构时释放。
+- AddPass<T> 和 AddPass(name) 共用同一套 lowering、culling 和 barrier 规划。
+
+**方法**
+
+<details><summary><code>explicit RenderGraph(const RenderGraphOptions& options = {})</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `options` | `const RenderGraphOptions&` | `{}` |
+
+```cpp
+RenderGraph instance(options);
+```
+
+</details>
+
+<details><summary><code>~RenderGraph()</code></summary>
+
+</details>
+
+<details><summary><code>RenderGraph(RenderGraph&&) noexcept</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `RenderGraph&&` | - |
+
+```cpp
+RenderGraph instance(renderGraph);
+```
+
+</details>
+
+<details><summary><code>RenderGraph& operator=(RenderGraph&&) noexcept</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `RenderGraph&&` | - |
+
+</details>
+
+<details><summary><code>RenderGraph(const RenderGraph&) = delete</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const RenderGraph&` | - |
+
+```cpp
+RenderGraph instance(renderGraph);
+```
+
+</details>
+
+<details><summary><code>RenderGraph& operator=(const RenderGraph&) = delete</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const RenderGraph&` | - |
+
+</details>
+
+<details><summary><code>bool Begin(std::string& reason)</code></summary>
+
+A graph is rebuilt every frame. Begin resets all handles and passes.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = renderGraph.Begin(reason);
+```
+
+</details>
+
+<details><summary><code>bool End(std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = renderGraph.End(reason);
+```
+
+</details>
+
+<details><summary><code>void SetSceneNamespace(std::uint64_t scene)</code></summary>
+
+Use one SceneRenderer namespace across graphs that share exported persistent targets. Default: each Compile allocates a new namespace.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `scene` | `std::uint64_t` | - |
+
+```cpp
+renderGraph.SetSceneNamespace(scene);
+```
+
+</details>
+
+<details><summary><code>RenderGraphTextureHandle ImportTexture(RenderTextureHandle texture)</code></summary>
+
+Imported textures are owned by the caller and must stay alive until the submitted frame completes. The graph does not destroy them.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `texture` | `RenderTextureHandle` | - |
+
+```cpp
+auto result = renderGraph.ImportTexture(texture);
+```
+
+</details>
+
+<details><summary><code>RenderGraphTextureHandle ImportSceneFrame(const SceneFrame& frame, std::string& reason)</code></summary>
+
+Register all targets of a compiled SceneFrame and import its final target. Used by SceneRenderGraph's full-scene bridge.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `frame` | `const SceneFrame&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = renderGraph.ImportSceneFrame(frame, reason);
+```
+
+</details>
+
+<details><summary><code>TextureHandle ImportTexture(TextureHandle texture)</code></summary>
+
+Import an existing sampled texture for a graph compute pass.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `texture` | `TextureHandle` | - |
+
+```cpp
+auto result = renderGraph.ImportTexture(texture);
+```
+
+</details>
+
+<details><summary><code>RenderGraphBufferHandle ImportBuffer(GraphicsBufferHandle buffer)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `buffer` | `GraphicsBufferHandle` | - |
+
+```cpp
+auto result = renderGraph.ImportBuffer(buffer);
+```
+
+</details>
+
+<details><summary><code>ComputeTextureHandle ImportComputeTexture(ComputeTextureHandle texture)</code></summary>
+
+Import an existing compute (sampled or storage) texture. Ownership stays with the caller; only a graph-local handle is created.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `texture` | `ComputeTextureHandle` | - |
+
+```cpp
+auto result = renderGraph.ImportComputeTexture(texture);
+```
+
+</details>
+
+<details><summary><code>RenderGraphBufferHandle CreateBuffer(const BufferDesc& description, ByteView initial = {})</code></summary>
+
+Graph-owned transient buffer. Allocated immediately and destroyed with the graph; the caller must keep the graph alive until submitted work completes.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `description` | `const BufferDesc&` | - |
+| `initial` | `ByteView` | `{}` |
+
+```cpp
+auto result = renderGraph.CreateBuffer(description, initial);
+```
+
+</details>
+
+<details><summary><code>GraphicsBufferHandle ResolveBuffer(RenderGraphBufferHandle buffer) const</code></summary>
+
+Resolve an imported/transient graph buffer to its public handle. Valid after ImportBuffer/CreateBuffer.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `buffer` | `RenderGraphBufferHandle` | - |
+
+```cpp
+auto result = renderGraph.ResolveBuffer(buffer);
+```
+
+</details>
+
+<details><summary><code>RenderGraphTextureHandle CreateTexture(const RenderTextureDesc& description)</code></summary>
+
+Graph-owned transient texture.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `description` | `const RenderTextureDesc&` | - |
+
+```cpp
+auto result = renderGraph.CreateTexture(description);
+```
+
+</details>
+
+<details><summary><code>RenderGraphTextureHandle CreatePersistentTexture(const RenderTextureDesc& description)</code></summary>
+
+Graph-owned persistent texture. Allocated immediately so it can be exported and imported into another RenderGraph; destroyed with this graph after submitted work completes.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `description` | `const RenderTextureDesc&` | - |
+
+```cpp
+auto result = renderGraph.CreatePersistentTexture(description);
+```
+
+</details>
+
+<details><summary><code>RenderTextureHandle ExportTexture(RenderGraphTextureHandle texture) const</code></summary>
+
+Export an imported/persistent graph texture as a public handle. Returns an invalid handle for transients that are not allocated until Compile.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `texture` | `RenderGraphTextureHandle` | - |
+
+```cpp
+auto result = renderGraph.ExportTexture(texture);
+```
+
+</details>
+
+<details><summary><code>std::vector<RenderTextureHandle> ProducedTextures() const</code></summary>
+
+Persistent/owned targets produced by this graph, and public targets imported into it. RenderGraphSequence uses these to infer producer -> consumer edges between graphs.
+
+```cpp
+auto result = renderGraph.ProducedTextures();
+```
+
+</details>
+
+<details><summary><code>std::vector<RenderTextureHandle> ImportedTextures() const</code></summary>
+
+```cpp
+auto result = renderGraph.ImportedTextures();
+```
+
+</details>
+
+<details><summary><code>RenderGraphPassBuilder AddPass(std::string name)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `name` | `std::string` | - |
+
+```cpp
+auto result = renderGraph.AddPass(name);
+```
+
+</details>
+
+<details><summary><code>template <class Pass, class... Args> RenderGraphPassBuilder AddPass(std::string name, Args&&... args)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `name` | `std::string` | - |
+| `args` | `Args&&...` | - |
+
+```cpp
+auto result = renderGraph.AddPass(name, args);
+```
+
+</details>
+
+<details><summary><code>RenderGraphPassBuilder AddBarrier(std::string name, RenderGraphTextureHandle texture)</code></summary>
+
+Convenience barrier pass: Load+Store the texture and mark it as a merge boundary.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `name` | `std::string` | - |
+| `texture` | `RenderGraphTextureHandle` | - |
+
+```cpp
+auto result = renderGraph.AddBarrier(name, texture);
+```
+
+</details>
+
+<details><summary><code>RenderGraphPassBuilder AddDepthBarrier(std::string name, RenderGraphTextureHandle texture)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `name` | `std::string` | - |
+| `texture` | `RenderGraphTextureHandle` | - |
+
+```cpp
+auto result = renderGraph.AddDepthBarrier(name, texture);
+```
+
+</details>
+
+<details><summary><code>void SetFinalOutput(RenderGraphTextureHandle texture)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `texture` | `RenderGraphTextureHandle` | - |
+
+```cpp
+renderGraph.SetFinalOutput(texture);
+```
+
+</details>
+
+<details><summary><code>bool Compile(CommandBuffer& commands, RenderTextureHandle& finalTarget, std::string& reason)</code></summary>
+
+Lower the graph into commands. The output command buffer can be handed to GraphicsHost::SubmitCommandBuffer or Graphics::ExecuteCommandBuffer.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `commands` | `CommandBuffer&` | - |
+| `finalTarget` | `RenderTextureHandle&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = renderGraph.Compile(commands, finalTarget, reason);
+```
+
+</details>
+
+<details><summary><code>GraphicsResult Execute(GraphicsFence* fence = nullptr, std::string* reason = nullptr)</code></summary>
+
+Compile and submit without an active GraphicsHost::BeginFrame. Returns frame_in_progress if a frame is already open.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `fence` | `GraphicsFence*` | `nullptr` |
+| `reason` | `std::string*` | `nullptr` |
+
+```cpp
+auto result = renderGraph.Execute(fence, reason);
+```
+
+</details>
+
+<details><summary><code>RenderGraphStats Stats() const</code></summary>
+
+```cpp
+auto result = renderGraph.Stats();
+```
+
+</details>
+
+<details><summary><code>const std::vector<RenderGraphComputeFence>& ComputeFences() const</code></summary>
+
+```cpp
+auto result = renderGraph.ComputeFences();
+```
+
+</details>
+
+<details><summary><code>const RenderGraphOptions& Options() const</code></summary>
+
+```cpp
+auto result = renderGraph.Options();
+```
+
+</details>
+
+**相关类型**：`graphics::RenderGraphPass`、`graphics::RenderGraphSequence`、`graphics::RenderGraphOptions`
+
+---
+
+### RenderGraphBufferBinding
+
+*结构体*
+
+RenderGraph compute buffer 绑定：槽位与图 buffer 句柄。
+
+```cpp
+struct RenderGraphBufferBinding
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:29`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L29)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `slot` | `std::uint32_t` | `0` | - |
+| `buffer` | `RenderGraphBufferHandle` | `{}` | - |
+
+---
+
+### RenderGraphBufferHandle
+
+*结构体*
+
+公共 RenderGraph buffer 句柄；通过 `ImportBuffer` 导入，仅在图生命周期内有效。
+
+```cpp
+struct RenderGraphBufferHandle
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:24`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L24)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `std::uint64_t` | `0` | - |
+
+**方法**
+
+<details><summary><code>explicit operator bool() const</code></summary>
+
+</details>
+
+---
+
+### RenderGraphComputeBindings
+
+*结构体*
+
+RenderGraph compute 绑定集合：图 buffer、采样纹理、storage texture 和 sampler。
+
+```cpp
+struct RenderGraphComputeBindings
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:44`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L44)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `buffers` | `std::vector<RenderGraphBufferBinding>` | - | - |
+| `textures` | `std::vector<ComputeTextureBinding>` | - | - |
+| `storageTextures` | `std::vector<ComputeStorageTextureBinding>` | - | - |
+| `graphStorageTextures` | `std::vector<RenderGraphComputeTextureBinding>` | - | - |
+| `graphTextures` | `std::vector<RenderGraphSampledTextureBinding>` | - | - |
+| `samplers` | `std::vector<ComputeSamplerBinding>` | - | - |
+
+---
+
+### RenderGraphComputeFence
+
+*结构体*
+
+RenderGraph 异步 compute Pass 的完成 fence：Pass 名称与 `ComputeFence`。
+
+```cpp
+struct RenderGraphComputeFence
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:76`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L76)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `name` | `std::string` | - | - |
+| `fence` | `ComputeFence` | - | - |
+
+---
+
+### RenderGraphComputeTextureBinding
+
+*结构体*
+
+RenderGraph compute storage texture 绑定：槽位与通过 `ImportComputeTexture` 导入的 texture 句柄。
+
+```cpp
+struct RenderGraphComputeTextureBinding
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:34`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L34)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `slot` | `std::uint32_t` | `0` | - |
+| `texture` | `ComputeTextureHandle` | `{}` | - |
+
+---
+
+### RenderGraphContext
+
+*类*
+
+公共 RenderGraph 回调上下文：命令缓冲、RenderTarget 解析和采样视图。
+
+> Execution context handed to a pass render function. Commands are recorded into the frame's command stream; graph resources resolve only during this call. The context is invalid after the render function returns.
+
+```cpp
+class RenderGraphContext
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:104`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L104)
+
+**方法**
+
+<details><summary><code>CommandBuffer& Commands() const</code></summary>
+
+```cpp
+auto result = renderGraphContext.Commands();
+```
+
+</details>
+
+<details><summary><code>RenderTextureHandle Resolve(RenderGraphTextureHandle texture) const</code></summary>
+
+Resolve a graph texture for use as a color/depth attachment or blit destination. Returns an invalid handle for unknown/imported failures.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `texture` | `RenderGraphTextureHandle` | - |
+
+```cpp
+auto result = renderGraphContext.Resolve(texture);
+```
+
+</details>
+
+<details><summary><code>RenderTextureHandle ResolveSampled(RenderGraphTextureHandle texture) const</code></summary>
+
+Resolve a graph texture for sampled reads through the render-target texture binding path. The handle is valid only while the render function is executing.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `texture` | `RenderGraphTextureHandle` | - |
+
+```cpp
+auto result = renderGraphContext.ResolveSampled(texture);
+```
+
+</details>
+
+<details><summary><code>void AppendSceneFrame(const SceneFrame& frame)</code></summary>
+
+Replay an already-compiled SceneFrame inside this pass. Used while the MMD draw-list bridge is migrated to native graph draws.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `frame` | `const SceneFrame&` | - |
+
+```cpp
+renderGraphContext.AppendSceneFrame(frame);
+```
+
+</details>
+
+---
+
+### RenderGraphOptions
+
+*结构体*
+
+公共 RenderGraph 选项：Pass 裁剪、相邻/native Pass 合并、Store 裁剪、MSAA、transient 别名和 owned buffer 回收。
+
+```cpp
+struct RenderGraphOptions
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:53`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L53)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `allowPassCulling` | `bool` | `true` | Remove passes whose outputs cannot reach the final output. Passes that write imported textures or opt out with AllowPassCulling(false) are roots. |
+| `mergeAdjacentPasses` | `bool` | `false` | Merge adjacent passes with compatible attachments. Off by default: render funcs are opaque and may contain side effects. |
+| `nativePassBatching` | `bool` | `true` | Reduce platform native-render-pass boundaries (Vulkan VkRendering batches) by merging compatible adjacent passes. This is not a Vulkan subpass; it batches dynamic-rendering passes into fewer attachments switches. |
+| `trimIntermediateStores` | `bool` | `true` | Turn an intermediate Store into Discard when no later pass reads it. |
+| `samples` | `std::uint32_t` | `1` | Multisample the compiled frame and resolve back to single-sample targets. |
+| `aliasTransientTextures` | `bool` | `false` | Reuse one temporary allocation for graph textures with disjoint lifetimes and identical descriptions. Diagnostic until enabled. |
+| `recycleOwnedBuffers` | `bool` | `false` | Recycle graph-owned buffers at the next Begin. The caller must ensure previous GPU work completed (for example GraphicsHost::WaitForPending). |
+
+---
+
+### RenderGraphPass
+
+*类*
+
+类式 RenderGraph Pass 基类：Setup 声明资源和读写，Execute 只记录绘制/拷贝命令；附件与 render pass 生命周期由图持有。
+
+> Class-based authoring layer. Setup declares resources/dependencies on the pass builder; Execute records only draw/copy work. The graph owns attachment begin/end and barrier scheduling.
+
+```cpp
+class RenderGraphPass
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:133`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L133)
+
+**用类式 Pass 清空目标**
+
+```cpp
+class ClearPass : public RenderGraphPass {
+public:
+    explicit ClearPass(RenderGraphTextureHandle target) : target_(target) {}
+    void Setup(RenderGraphPassBuilder& builder) override {
+        builder.UseColorBuffer(target_, 0, LoadOp::Clear, StoreOp::Store,
+                               Color{0, 1, 0, 1});
+    }
+    void Execute(RenderGraphContext&) override {}
+private:
+    RenderGraphTextureHandle target_;
+};
+
+graph.AddPass<ClearPass>("class_clear", target);
+```
+
+**在类式 Pass 中读取上一步结果**
+
+```cpp
+class EffectPass : public RenderGraphPass {
+public:
+    EffectPass(RenderGraphTextureHandle source, RenderGraphTextureHandle target)
+        : source_(source), target_(target) {}
+
+    void Setup(RenderGraphPassBuilder& builder) override {
+        builder.ReadTexture(source_);
+        builder.UseColorBuffer(target_, 0, LoadOp::Clear, StoreOp::Store);
+    }
+
+    void Execute(RenderGraphContext& ctx) override {
+        ctx.Commands().SetTexture(0, ctx.ResolveSampled(source_));
+        ctx.Commands().DrawMesh(mesh_, Matrix4x4{}, material_);
+    }
+private:
+    RenderGraphTextureHandle source_, target_;
+    MeshHandle mesh_;
+    MaterialHandle material_;
+};
+```
+
+**注意**
+
+- AddPass<T> 会立即调用 Setup，再把 Execute 作为 render function 保存到 Compile 阶段。
+- Execute 中不要调用 SetRenderTarget 或 BeginRenderPass；附件由 UseColorBuffer/UseDepthBuffer 声明，Graph 负责绑定。
+- RenderGraphPassBuilder 只在 Setup 调用期间有效，不能保存到 Pass 对象中。
+
+**方法**
+
+<details><summary><code>virtual ~RenderGraphPass() = default</code></summary>
+
+</details>
+
+<details><summary><code>virtual void Setup(RenderGraphPassBuilder& builder) = 0</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `builder` | `RenderGraphPassBuilder&` | - |
+
+```cpp
+renderGraphPass.Setup(builder);
+```
+
+</details>
+
+<details><summary><code>virtual void Execute(RenderGraphContext& context) = 0</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `context` | `RenderGraphContext&` | - |
+
+```cpp
+renderGraphPass.Execute(context);
+```
+
+</details>
+
+**相关类型**：`graphics::RenderGraph`、`graphics::RenderGraphPassBuilder`、`graphics::RenderGraphContext`
+
+---
+
+### RenderGraphPassBuilder
+
+*类*
+
+公共 RenderGraph Pass 构建器：声明颜色/深度附件、读取、写入和录制回调，以及同步 compute dispatch。
+
+> Fluent pass description. The builder borrows the graph; do not keep it past the graph's End/Compile call.
+
+```cpp
+class RenderGraphPassBuilder
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:142`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L142)
+
+**方法**
+
+<details><summary><code>RenderGraphPassBuilder() = default</code></summary>
+
+```cpp
+RenderGraphPassBuilder instance();
+```
+
+</details>
+
+<details><summary><code>RenderGraphTextureHandle ReadTexture(RenderGraphTextureHandle texture)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `texture` | `RenderGraphTextureHandle` | - |
+
+```cpp
+auto result = renderGraphPassBuilder.ReadTexture(texture);
+```
+
+</details>
+
+<details><summary><code>RenderGraphTextureHandle WriteTexture(RenderGraphTextureHandle texture)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `texture` | `RenderGraphTextureHandle` | - |
+
+```cpp
+auto result = renderGraphPassBuilder.WriteTexture(texture);
+```
+
+</details>
+
+<details><summary><code>RenderGraphTextureHandle UseColorBuffer(RenderGraphTextureHandle texture, std::uint32_t index = 0, LoadOp load = LoadOp::Clear, StoreOp store = StoreOp::Store, Color clear = {0, 0, 0, 1}, float clearDepth = 1, std::uint8_t clearStencil = 0)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `texture` | `RenderGraphTextureHandle` | - |
+| `index` | `std::uint32_t` | `0` |
+| `load` | `LoadOp` | `LoadOp::Clear` |
+| `store` | `StoreOp` | `StoreOp::Store` |
+| `clear` | `Color` | `{0, 0, 0, 1}` |
+| `clearDepth` | `float` | `1` |
+| `clearStencil` | `std::uint8_t` | `0` |
+
+```cpp
+auto result = renderGraphPassBuilder.UseColorBuffer(texture, index, load, store, clear, clearDepth, clearStencil);
+```
+
+</details>
+
+<details><summary><code>RenderGraphTextureHandle UseDepthBuffer(RenderGraphTextureHandle texture, LoadOp load = LoadOp::Clear, StoreOp store = StoreOp::Store, float clearDepth = 1, std::uint8_t clearStencil = 0)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `texture` | `RenderGraphTextureHandle` | - |
+| `load` | `LoadOp` | `LoadOp::Clear` |
+| `store` | `StoreOp` | `StoreOp::Store` |
+| `clearDepth` | `float` | `1` |
+| `clearStencil` | `std::uint8_t` | `0` |
+
+```cpp
+auto result = renderGraphPassBuilder.UseDepthBuffer(texture, load, store, clearDepth, clearStencil);
+```
+
+</details>
+
+<details><summary><code>RenderGraphTextureHandle CreateTransientTexture(const RenderTextureDesc& description)</code></summary>
+
+Graph-owned render target. Its lifetime is derived from the passes that reference it; transient textures are allocated as temporary render targets during Compile.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `description` | `const RenderTextureDesc&` | - |
+
+```cpp
+auto result = renderGraphPassBuilder.CreateTransientTexture(description);
+```
+
+</details>
+
+<details><summary><code>void GenerateMips(RenderGraphTextureHandle texture)</code></summary>
+
+Independent mip-chain operation. When set, the pass must not have color or depth attachments, sampled reads, or a render function.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `texture` | `RenderGraphTextureHandle` | - |
+
+```cpp
+renderGraphPassBuilder.GenerateMips(texture);
+```
+
+</details>
+
+<details><summary><code>void DispatchCompute(ComputeProgramHandle program, const ComputeBufferBinding* bindings, std::uint32_t bindingCount, std::uint32_t groupsX, std::uint32_t groupsY, std::uint32_t groupsZ)</code></summary>
+
+Synchronous compute dispatch. In the first graph-compute contract all compute passes execute, in declaration order, after the render commands are compiled and before the frame is submitted. Buffers are external GraphicsBufferHandles; the graph does not own them. A compute pass cannot have color/depth attachments or a render function.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `program` | `ComputeProgramHandle` | - |
+| `bindings` | `const ComputeBufferBinding*` | - |
+| `bindingCount` | `std::uint32_t` | - |
+| `groupsX` | `std::uint32_t` | - |
+| `groupsY` | `std::uint32_t` | - |
+| `groupsZ` | `std::uint32_t` | - |
+
+```cpp
+renderGraphPassBuilder.DispatchCompute(program, bindings, bindingCount, groupsX, groupsY, groupsZ);
+```
+
+</details>
+
+<details><summary><code>void DispatchCompute(ComputeProgramHandle program, const ComputeBindings& bindings, std::uint32_t groupsX, std::uint32_t groupsY, std::uint32_t groupsZ)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `program` | `ComputeProgramHandle` | - |
+| `bindings` | `const ComputeBindings&` | - |
+| `groupsX` | `std::uint32_t` | - |
+| `groupsY` | `std::uint32_t` | - |
+| `groupsZ` | `std::uint32_t` | - |
+
+```cpp
+renderGraphPassBuilder.DispatchCompute(program, bindings, groupsX, groupsY, groupsZ);
+```
+
+</details>
+
+<details><summary><code>void DispatchCompute(ComputeProgramHandle program, const RenderGraphComputeBindings& bindings, std::uint32_t groupsX, std::uint32_t groupsY, std::uint32_t groupsZ)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `program` | `ComputeProgramHandle` | - |
+| `bindings` | `const RenderGraphComputeBindings&` | - |
+| `groupsX` | `std::uint32_t` | - |
+| `groupsY` | `std::uint32_t` | - |
+| `groupsZ` | `std::uint32_t` | - |
+
+```cpp
+renderGraphPassBuilder.DispatchCompute(program, bindings, groupsX, groupsY, groupsZ);
+```
+
+</details>
+
+<details><summary><code>void DispatchComputeAsync(ComputeProgramHandle program, const ComputeBindings& bindings, std::uint32_t groupsX, std::uint32_t groupsY, std::uint32_t groupsZ)</code></summary>
+
+Queue this compute pass on the async compute queue. The caller receives ComputeFence objects after Compile and must wait before consuming results from graphics work.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `program` | `ComputeProgramHandle` | - |
+| `bindings` | `const ComputeBindings&` | - |
+| `groupsX` | `std::uint32_t` | - |
+| `groupsY` | `std::uint32_t` | - |
+| `groupsZ` | `std::uint32_t` | - |
+
+```cpp
+renderGraphPassBuilder.DispatchComputeAsync(program, bindings, groupsX, groupsY, groupsZ);
+```
+
+</details>
+
+<details><summary><code>void DispatchComputeAsync(ComputeProgramHandle program, const RenderGraphComputeBindings& bindings, std::uint32_t groupsX, std::uint32_t groupsY, std::uint32_t groupsZ)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `program` | `ComputeProgramHandle` | - |
+| `bindings` | `const RenderGraphComputeBindings&` | - |
+| `groupsX` | `std::uint32_t` | - |
+| `groupsY` | `std::uint32_t` | - |
+| `groupsZ` | `std::uint32_t` | - |
+
+```cpp
+renderGraphPassBuilder.DispatchComputeAsync(program, bindings, groupsX, groupsY, groupsZ);
+```
+
+</details>
+
+<details><summary><code>void MarkBarrier()</code></summary>
+
+Marks this pass as an explicit execution barrier: it keeps Load/Store attachments and prevents adjacent-pass merging across it. Backend layout barriers are still derived from resource use.
+
+```cpp
+renderGraphPassBuilder.MarkBarrier();
+```
+
+</details>
+
+<details><summary><code>void AllowMerge(bool allow)</code></summary>
+
+Allow native-pass batching across this pass. Passes with a render func default to false because render funcs are opaque.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `allow` | `bool` | - |
+
+```cpp
+renderGraphPassBuilder.AllowMerge(allow);
+```
+
+</details>
+
+<details><summary><code>void SetRenderFunc(RenderGraphRenderFunc function)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `function` | `RenderGraphRenderFunc` | - |
+
+```cpp
+renderGraphPassBuilder.SetRenderFunc(function);
+```
+
+</details>
+
+<details><summary><code>void UseSceneFrame(const SceneFrame& frame, RenderGraphTextureHandle finalTarget)</code></summary>
+
+Mark this pass as a replay of a compiled SceneFrame. The pass writes the final graph texture; the frame's own target attachments are replayed.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `frame` | `const SceneFrame&` | - |
+| `finalTarget` | `RenderGraphTextureHandle` | - |
+
+```cpp
+renderGraphPassBuilder.UseSceneFrame(frame, finalTarget);
+```
+
+</details>
+
+<details><summary><code>void UseSceneFramePass(const SceneFrame& frame, std::size_t scenePass, RenderGraphTextureHandle finalTarget)</code></summary>
+
+Replay one optimized SceneFrame pass (self_shadow/main/post_process).
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `frame` | `const SceneFrame&` | - |
+| `scenePass` | `std::size_t` | - |
+| `finalTarget` | `RenderGraphTextureHandle` | - |
+
+```cpp
+renderGraphPassBuilder.UseSceneFramePass(frame, scenePass, finalTarget);
+```
+
+</details>
+
+<details><summary><code>void AllowPassCulling(bool allow)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `allow` | `bool` | - |
+
+```cpp
+renderGraphPassBuilder.AllowPassCulling(allow);
+```
+
+</details>
+
+<details><summary><code>void SetName(std::string name)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `name` | `std::string` | - |
+
+```cpp
+renderGraphPassBuilder.SetName(name);
+```
+
+</details>
+
+---
+
+### RenderGraphSampledTextureBinding
+
+*结构体*
+
+RenderGraph compute 采样纹理绑定：槽位与通过 `ImportTexture(TextureHandle)` 导入的采样纹理。
+
+```cpp
+struct RenderGraphSampledTextureBinding
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:39`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L39)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `slot` | `std::uint32_t` | `0` | - |
+| `texture` | `TextureHandle` | `{}` | - |
+
+---
+
+### RenderGraphSequence
+
+*类*
+
+多图调度器：从各图 Produced/Imported 纹理推导依赖，稳定拓扑排序后编译、提交并等待每个 RenderGraph。
+
+> Minimal multi-graph scheduler. Graphs are compiled and submitted in Add order; every graph completes before the next begins. This is the explicit ShadowGraph -> MainGraph scheduling contract until cross-graph dependency analysis is available. Added graphs remain owned by the caller.
+
+```cpp
+class RenderGraphSequence
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:403`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L403)
+
+**方法**
+
+<details><summary><code>explicit RenderGraphSequence(std::uint64_t sceneNamespace = 0)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `sceneNamespace` | `std::uint64_t` | `0` |
+
+```cpp
+RenderGraphSequence instance(sceneNamespace);
+```
+
+</details>
+
+<details><summary><code>~RenderGraphSequence()</code></summary>
+
+</details>
+
+<details><summary><code>RenderGraphSequence(const RenderGraphSequence&) = delete</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const RenderGraphSequence&` | - |
+
+```cpp
+RenderGraphSequence instance(renderGraphSequence);
+```
+
+</details>
+
+<details><summary><code>RenderGraphSequence& operator=(const RenderGraphSequence&) = delete</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const RenderGraphSequence&` | - |
+
+</details>
+
+<details><summary><code>bool Add(RenderGraph& graph, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `graph` | `RenderGraph&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = renderGraphSequence.Add(graph, reason);
+```
+
+</details>
+
+<details><summary><code>bool Execute(GraphicsHost& host, std::uint32_t timeoutMs, GraphicsFence* finalFence, std::string& reason)</code></summary>
+
+Compile and submit every graph in Add order. Each submission is waited for before the next graph is compiled/submitted.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `host` | `GraphicsHost&` | - |
+| `timeoutMs` | `std::uint32_t` | - |
+| `finalFence` | `GraphicsFence*` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = renderGraphSequence.Execute(host, timeoutMs, finalFence, reason);
+```
+
+</details>
+
+<details><summary><code>std::size_t Size() const</code></summary>
+
+```cpp
+auto result = renderGraphSequence.Size();
+```
+
+</details>
+
+<details><summary><code>void Clear()</code></summary>
+
+```cpp
+renderGraphSequence.Clear();
+```
+
+</details>
+
+---
+
+### RenderGraphStats
+
+*结构体*
+
+公共 RenderGraph 统计：声明/编译/裁剪 Pass、native 批次、barrier、异步 compute、导入/transient/reused buffer、持久/导入纹理和别名诊断。
+
+```cpp
+struct RenderGraphStats
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:81`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L81)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `declaredPasses` | `std::uint32_t` | `0` | - |
+| `compiledPasses` | `std::uint32_t` | `0` | - |
+| `culledPasses` | `std::uint32_t` | `0` | - |
+| `transientTextures` | `std::uint32_t` | `0` | - |
+| `aliasCandidates` | `std::uint32_t` | `0` | - |
+| `aliasedTextures` | `std::uint32_t` | `0` | - |
+| `colorAttachments` | `std::uint32_t` | `0` | - |
+| `drawCalls` | `std::uint32_t` | `0` | - |
+| `computePasses` | `std::uint32_t` | `0` | - |
+| `nativePassBatches` | `std::uint32_t` | `0` | - |
+| `barriers` | `std::uint32_t` | `0` | - |
+| `asyncComputePasses` | `std::uint32_t` | `0` | - |
+| `importedBuffers` | `std::uint32_t` | `0` | - |
+| `transientBuffers` | `std::uint32_t` | `0` | - |
+| `reusedBuffers` | `std::uint32_t` | `0` | - |
+| `importedComputeTextures` | `std::uint32_t` | `0` | - |
+| `importedSampledTextures` | `std::uint32_t` | `0` | - |
+| `persistentTextures` | `std::uint32_t` | `0` | - |
+| `dependencyEdges` | `std::uint32_t` | `0` | Diagnostics from the internal frame-graph compiler. They describe the dependency/barrier planning work already performed by the backend. |
+| `mergedPasses` | `std::uint32_t` | `0` | - |
+| `trimmedStores` | `std::uint32_t` | `0` | - |
+| `maxLiveTargets` | `std::uint32_t` | `0` | - |
+
+---
+
+### RenderGraphTextureHandle
+
+*结构体*
+
+公共 RenderGraph 纹理句柄；只在 Begin/Compile 生命周期内有效。
+
+> Graph-local texture identity. Handles are only valid between Begin and End (or Compile) of the owning RenderGraph and never expose render-texture IDs to the caller.
+
+```cpp
+struct RenderGraphTextureHandle
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:19`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L19)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `std::uint64_t` | `0` | - |
+
+**方法**
+
+<details><summary><code>explicit operator bool() const</code></summary>
+
+</details>
+
+---
+
+### RenderTargetBinding
+
+*结构体*
+
+单个颜色或深度附件：纹理句柄、load/store、清屏值。
+
+```cpp
+struct RenderTargetBinding
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:232`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L232)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `texture` | `RenderTextureHandle` | - | - |
+| `load` | `LoadOp` | `LoadOp::Clear` | - |
+| `store` | `StoreOp` | `StoreOp::Store` | - |
+| `clear` | `Color` | `{0, 0, 0, 1}` | - |
+| `clearDepth` | `float` | `1` | - |
+| `clearStencil` | `std::uint8_t` | `0` | - |
+| `resolve` | `RenderTextureHandle` | `{}` | Optional single-sample resolve destination, used by multisampled graph transport. Zero means no resolve. |
+
+---
+
+### RenderTargetReadback
+
+*结构体*
+
+公共渲染目标回读结果：尺寸、公共格式与紧密排列的 RGBA8/深度字节；仅用于验证、导出和 A/B，不作为每帧业务读回路径。
+
+```cpp
+struct RenderTargetReadback
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:281`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L281)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `width` | `std::uint32_t` | `0` | - |
+| `height` | `std::uint32_t` | `0` | - |
+| `format` | `GraphicsFormat` | `GraphicsFormat::Rgba8Unorm` | - |
+| `bytes` | `std::vector<std::uint8_t>` | - | - |
+
+---
+
+### RenderTextureDesc
+
+*结构体*
+
+渲染目标描述：尺寸、格式、访问位、mip/层/采样数与可选跨帧历史。
+
+```cpp
+struct RenderTextureDesc
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:199`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L199)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `width` | `std::uint32_t` | `0` | - |
+| `height` | `std::uint32_t` | `0` | - |
+| `format` | `GraphicsFormat` | `GraphicsFormat::Rgba8Unorm` | - |
+| `access` | `std::uint32_t` | `TextureAccess::ColorAttachment | TextureAccess::Sampled | TextureAccess::CopySource` | - |
+| `mips` | `std::uint32_t` | `1` | - |
+| `layers` | `std::uint32_t` | `1` | - |
+| `samples` | `std::uint32_t` | `1` | - |
+| `history` | `std::optional<Color>` | - | Optional cross-frame history; only RGBA8 targets can declare it. |
+
+---
+
+### RenderTextureHandle
+
+*结构体*
+
+不透明渲染目标句柄；由 Graphics::CreateRenderTexture 或 CommandBuffer::GetTemporaryRT 返回。
+
+```cpp
+struct RenderTextureHandle
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:167`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L167)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `std::uint64_t` | `0` | - |
+
+**方法**
+
+<details><summary><code>explicit operator bool() const</code></summary>
+
+</details>
+
+---
+
+### SceneDrawItem
+
+*结构体*
+
+场景绘制项：public mesh/material、世界变换和 opaque 队列标记。
+
+```cpp
+struct SceneDrawItem
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:311`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L311)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `mesh` | `MeshHandle` | - | - |
+| `material` | `MaterialHandle` | - | - |
+| `transform` | `Matrix4x4` | - | - |
+| `opaque` | `bool` | `true` | - |
+
+---
+
+### SceneDrawList
+
+*类*
+
+SceneRenderGraph 的绘制列表；由 DrawSceneObjectPass 按 opaque/transparent 消费。
+
+```cpp
+class SceneDrawList
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:318`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L318)
+
+**填充场景绘制列表**
+
+```cpp
+SceneDrawList draws;
+draws.Add({mesh, material, Matrix4x4{}, true});
+draws.Add({blendMesh, blendMaterial, Matrix4x4{}, false});
+```
+
+**注意**
+
+- 列表不拥有 mesh/material，调用方必须保证它们活到提交完成。
+- opaque=true 进入 SceneOpaque，false 进入 SceneTransparent。
+
+**方法**
+
+<details><summary><code>void Clear()</code></summary>
+
+```cpp
+sceneDrawList.Clear();
+```
+
+</details>
+
+<details><summary><code>void Add(SceneDrawItem item)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `item` | `SceneDrawItem` | - |
+
+```cpp
+sceneDrawList.Add(item);
+```
+
+</details>
+
+<details><summary><code>const std::vector<SceneDrawItem>& Items() const</code></summary>
+
+```cpp
+auto result = sceneDrawList.Items();
+```
+
+</details>
+
+**相关类型**：`graphics::SceneDrawItem`、`graphics::DrawSceneObjectPass`
+
+---
+
+### SceneFrame
+
+*类*
+
+不透明场景帧：由场景层生产、宿主内部导入 Graphics；携带 scene id，支持同一宿主隔离多个 GraphicsScene 的资源版本。
+
+> Immutable scene snapshot produced by the scene layer and imported into the Graphics host. Applications never inspect or construct RHI frames directly.
+
+```cpp
+class SceneFrame
+```
+
+来源：[`include/mikudancestudio/graphics_host.hpp:15`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_host.hpp#L15)
+
+**方法**
+
+<details><summary><code>SceneFrame()</code></summary>
+
+```cpp
+SceneFrame instance();
+```
+
+</details>
+
+<details><summary><code>~SceneFrame()</code></summary>
+
+</details>
+
+<details><summary><code>SceneFrame(SceneFrame&&) noexcept</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `SceneFrame&&` | - |
+
+```cpp
+SceneFrame instance(sceneFrame);
+```
+
+</details>
+
+<details><summary><code>SceneFrame& operator=(SceneFrame&&) noexcept</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `SceneFrame&&` | - |
+
+</details>
+
+<details><summary><code>SceneFrame(const SceneFrame&) = delete</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const SceneFrame&` | - |
+
+```cpp
+SceneFrame instance(sceneFrame);
+```
+
+</details>
+
+<details><summary><code>SceneFrame& operator=(const SceneFrame&) = delete</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const SceneFrame&` | - |
+
+</details>
+
+<details><summary><code>bool Empty() const</code></summary>
+
+```cpp
+auto result = sceneFrame.Empty();
+```
+
+</details>
+
+<details><summary><code>RenderTextureHandle FinalTarget() const</code></summary>
+
+Final RGBA8 target identity; zero when the frame has no final product.
+
+```cpp
+auto result = sceneFrame.FinalTarget();
+```
+
+</details>
+
+<details><summary><code>std::uint64_t RenderSceneId() const</code></summary>
+
+Renderer scene namespace needed when a RenderGraph samples a target produced by this frame.
+
+```cpp
+auto result = sceneFrame.RenderSceneId();
+```
+
+</details>
+
+<details><summary><code>std::uint64_t SceneId() const</code></summary>
+
+Scene namespace used by the host; distinct per GraphicsScene.
+
+```cpp
+auto result = sceneFrame.SceneId();
+```
+
+</details>
+
+<details><summary><code>const SceneFrame* ShadowFrame() const</code></summary>
+
+Optional shadow-only producer frame submitted before this frame.
+
+```cpp
+auto result = sceneFrame.ShadowFrame();
+```
+
+</details>
+
+<details><summary><code>void AttachShadowFrame(SceneFrame shadowFrame)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `shadowFrame` | `SceneFrame` | - |
+
+```cpp
+sceneFrame.AttachShadowFrame(shadowFrame);
+```
+
+</details>
+
+---
+
+### SceneFrameCommandPass
+
+*类*
+
+按 SceneFrame 编译流中的 target 边界拆分的类式 Graph Pass；每个分组以 SetTargets 开始，保留 depth/color 附件。
+
+```cpp
+class SceneFrameCommandPass : public RenderGraphPass
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:340`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L340)
+
+继承/实现：`public`, `RenderGraphPass`
+
+**注意**
+
+- SceneFrame 编译流按 SetTargets 边界拆分；每个分组保留自己的 color/depth 附件。
+- SceneRenderGraph 的 BeginSceneFrame 路径会为每个分组创建一个类 Pass。
+- 分组是 command stream 重放，不是对象级 draw list。
+
+**方法**
+
+<details><summary><code>SceneFrameCommandPass(const SceneFrame& frame, std::size_t scenePass, RenderGraphTextureHandle finalTarget) : frame_(frame), scenePass_(scenePass), finalTarget_(finalTarget)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `frame` | `const SceneFrame&` | - |
+| `scenePass` | `std::size_t` | - |
+| `finalTarget` | `RenderGraphTextureHandle` | - |
+
+```cpp
+SceneFrameCommandPass instance(frame, scenePass, finalTarget);
+```
+
+</details>
+
+<details><summary><code>void Setup(RenderGraphPassBuilder& builder) override</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `builder` | `RenderGraphPassBuilder&` | - |
+
+```cpp
+sceneFrameCommandPass.Setup(builder);
+```
+
+</details>
+
+<details><summary><code>void Execute(RenderGraphContext&) override</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `RenderGraphContext&` | - |
+
+```cpp
+sceneFrameCommandPass.Execute(renderGraphContext);
+```
+
+</details>
+
+**相关类型**：`graphics::SceneFramePass`、`graphics::SceneRenderGraph`
+
+---
+
+### SceneFramePass
+
+*类*
+
+完整 SceneFrame 的类式 Graph Pass bridge：Setup 声明最终目标，Compile 时合并已编译的 SceneFrame command stream。
+
+```cpp
+class SceneFramePass : public RenderGraphPass
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:328`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L328)
+
+继承/实现：`public`, `RenderGraphPass`
+
+**完整 SceneFrame 作为一个 Pass**
+
+```cpp
+graph.AddPass<SceneFramePass>("FullScene", frame, finalTarget);
+```
+
+**注意**
+
+- Bridge Pass：Compile 时合并 SceneFrame 已编译 command stream 和 registry。
+- 用于迁移期；MMD 原生 draw list 迁移完成后应替换为 DrawSceneObjectPass。
+
+**方法**
+
+<details><summary><code>SceneFramePass(const SceneFrame& frame, RenderGraphTextureHandle finalTarget) : frame_(frame), finalTarget_(finalTarget)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `frame` | `const SceneFrame&` | - |
+| `finalTarget` | `RenderGraphTextureHandle` | - |
+
+```cpp
+SceneFramePass instance(frame, finalTarget);
+```
+
+</details>
+
+<details><summary><code>void Setup(RenderGraphPassBuilder& builder) override</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `builder` | `RenderGraphPassBuilder&` | - |
+
+```cpp
+sceneFramePass.Setup(builder);
+```
+
+</details>
+
+<details><summary><code>void Execute(RenderGraphContext& context) override</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `context` | `RenderGraphContext&` | - |
+
+```cpp
+sceneFramePass.Execute(context);
+```
+
+</details>
+
+**相关类型**：`graphics::SceneRenderGraph`、`graphics::SceneFrameCommandPass`
+
+---
+
+### SceneRenderGraph
+
+*类*
+
+Scene 级类式 RenderGraph：BeginScene 创建 color/depth 并收集 Configure/Opaque/Transparent，或 BeginSceneFrame 将完整 SceneFrame 作为类 Pass 重放。
+
+> Scene-level class-pass graph. BeginScene owns the color/depth targets; CollectPasses adds the screenshot-style pass sequence.
+
+```cpp
+class SceneRenderGraph : public RenderGraph
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:381`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L381)
+
+继承/实现：`public`, `RenderGraph`
+
+**标准场景图（public draw list）**
+
+```cpp
+SceneRenderGraph graph;
+if (!graph.BeginScene(colorDesc, depthDesc, reason))
+    return false;
+
+SceneDrawList draws;
+draws.Add({mesh, material, Matrix4x4{}, true});
+graph.SetDrawList(&draws);
+graph.CollectPasses({0, 0, 0, 1});
+if (!graph.End(reason))
+    return false;
+```
+
+**完整 MMD SceneFrame 桥接**
+
+```cpp
+SceneRenderGraph graph;
+if (!graph.BeginSceneFrame(fullMainFrame, reason))
+    return false;
+graph.CollectPasses();
+if (!graph.End(reason))
+    return false;
+```
+
+**注意**
+
+- BeginScene 创建的 color/depth 是 Graph 持久目标，Targets() 在 CollectPasses 前后都可读取。
+- BeginSceneFrame 当前是迁移桥：按 SceneFrame target 边界拆成 SceneFrameCommandPass，重放已编译 command stream，不是原生 DrawRenderers。
+- 完整场景 bridge 与直接 SceneFrame 提交做过 A/B；存在极小像素差，不应当作逐字节等价。
+
+**方法**
+
+<details><summary><code>explicit SceneRenderGraph(const RenderGraphOptions& options = {})</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `options` | `const RenderGraphOptions&` | `{}` |
+
+```cpp
+SceneRenderGraph instance(options);
+```
+
+</details>
+
+<details><summary><code>bool BeginScene(const RenderTextureDesc& color, const RenderTextureDesc& depth, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `color` | `const RenderTextureDesc&` | - |
+| `depth` | `const RenderTextureDesc&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = sceneRenderGraph.BeginScene(color, depth, reason);
+```
+
+</details>
+
+<details><summary><code>bool BeginSceneFrame(const SceneFrame& frame, std::string& reason)</code></summary>
+
+Full-scene bridge: replay a compiled SceneFrame as a class pass. This is the migration seam until MMD exposes a native scene render list.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `frame` | `const SceneFrame&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = sceneRenderGraph.BeginSceneFrame(frame, reason);
+```
+
+</details>
+
+<details><summary><code>void SetDrawList(const SceneDrawList* draws)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `draws` | `const SceneDrawList*` | - |
+
+```cpp
+sceneRenderGraph.SetDrawList(draws);
+```
+
+</details>
+
+<details><summary><code>void CollectPasses(Color clear = {0, 0, 0, 1})</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `clear` | `Color` | `{0, 0, 0, 1}` |
+
+```cpp
+sceneRenderGraph.CollectPasses(clear);
+```
+
+</details>
+
+<details><summary><code>const SceneRenderTargets& Targets() const</code></summary>
+
+```cpp
+auto result = sceneRenderGraph.Targets();
+```
+
+</details>
+
+**相关类型**：`graphics::RenderGraphPass`、`graphics::SceneFramePass`、`graphics::SceneFrameCommandPass`、`graphics::DrawSceneObjectPass`
+
+---
+
+### SceneRenderTargets
+
+*结构体*
+
+SceneRenderGraph 的 color/depth 图内目标句柄。
+
+```cpp
+struct SceneRenderTargets
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:306`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L306)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `color` | `RenderGraphTextureHandle` | - | - |
+| `depth` | `RenderGraphTextureHandle` | - | - |
+
+---
+
+### ShaderBinding
+
+*结构体*
+
+公共着色器绑定声明：种类、槽位、阶段掩码、字节数、成员和 sRGB。
+
+```cpp
+struct ShaderBinding
+```
+
+来源：[`include/mikudancestudio/graphics/program.hpp:48`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L48)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `kind` | `ShaderBindingKind` | `ShaderBindingKind::Constants` | - |
+| `slot` | `std::uint32_t` | `0` | - |
+| `stages` | `std::uint32_t` | `2` | Bit set: Vertex = 1, Pixel = 2, Compute = 4. |
+| `bytes` | `std::uint32_t` | `0` | - |
+| `members` | `std::vector<ShaderConstantMember>` | - | - |
+| `srgb` | `bool` | `false` | - |
+
+---
+
+### ShaderBindingKind
+
+*枚举*
+
+公共着色器绑定种类：Constants、Texture、Sampler、StorageBuffer、StorageTexture。
+
+```cpp
+enum class ShaderBindingKind
+```
+
+来源：[`include/mikudancestudio/graphics/program.hpp:17`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L17)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `Constants` | `0` | - |
+| `Texture` | `1` | - |
+| `Sampler` | `2` | - |
+| `StorageBuffer` | `3` | - |
+| `StorageTexture` | `4` | - |
+
+---
+
+### ShaderConstantMember
+
+*结构体*
+
+公共常量成员反射：名称、类型、偏移、数组数量和步长。
+
+```cpp
+struct ShaderConstantMember
+```
+
+来源：[`include/mikudancestudio/graphics/program.hpp:40`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L40)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `name` | `std::string` | - | - |
+| `type` | `ShaderValueType` | `ShaderValueType::Float4` | - |
+| `offset` | `unsigned` | `0` | - |
+| `count` | `unsigned` | `1` | Matrices are row-major float4 rows. Arrays use a 16-byte stride. |
+
+---
+
+### ShaderModule
+
+*结构体*
+
+公共着色器模块：阶段、入口、HLSL 源码、SPIR-V 字节和旧版 HLSL 标记。
+
+```cpp
+struct ShaderModule
+```
+
+来源：[`include/mikudancestudio/graphics/program.hpp:64`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L64)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `stage` | `ShaderStage` | `ShaderStage::Vertex` | - |
+| `entry` | `std::string` | `"main"` | - |
+| `hlsl` | `std::string` | - | DX11/DX12/Null consume HLSL. Vulkan/Metal consume SPIR-V; supply both when the same program is intended to run on several backends. |
+| `spirv` | `std::vector<std::uint8_t>` | - | - |
+
+---
+
+### ShaderStage
+
+*枚举*
+
+公共着色器阶段：Vertex、Pixel、Compute。
+
+> Public generic shader program description. It mirrors the portable RHI shader contract but contains only standard-library types. A program is immutable after creation; DrawMesh/Blit resolve it through MaterialDesc.
+
+```cpp
+enum class ShaderStage
+```
+
+来源：[`include/mikudancestudio/graphics/program.hpp:12`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L12)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `Vertex` | `0` | - |
+| `Pixel` | `1` | - |
+| `Compute` | `2` | - |
+
+---
+
+### ShaderValueType
+
+*枚举*
+
+公共着色器常量成员类型（float/int/uint/bool 及其向量/矩阵）。
+
+```cpp
+enum class ShaderValueType
+```
+
+来源：[`include/mikudancestudio/graphics/program.hpp:24`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L24)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `Float` | `0` | - |
+| `Float2` | `1` | - |
+| `Float3` | `2` | - |
+| `Float4` | `3` | - |
+| `Int` | `4` | - |
+| `UInt` | `5` | - |
+| `Matrix4x4` | `6` | - |
+
+---
+
+### ShaderVertexFormat
+
+*枚举*
+
+公共顶点输入格式。
+
+```cpp
+enum class ShaderVertexFormat
+```
+
+来源：[`include/mikudancestudio/graphics/program.hpp:33`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L33)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `Float2` | `0` | - |
+| `Float3` | `1` | - |
+| `Float4` | `2` | - |
+| `Rgba8` | `3` | - |
+
+---
+
+### ShaderVertexInput
+
+*结构体*
+
+公共顶点输入声明：语义、格式、槽位和偏移。
+
+```cpp
+struct ShaderVertexInput
+```
+
+来源：[`include/mikudancestudio/graphics/program.hpp:58`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L58)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `semantic` | `std::string` | - | - |
+| `semanticIndex` | `std::uint32_t` | `0` | - |
+| `location` | `std::uint32_t` | `0` | - |
+| `offset` | `std::uint32_t` | `0` | - |
+| `format` | `ShaderVertexFormat` | `ShaderVertexFormat::Float3` | - |
+
+---
+
+### StoreOp
+
+*枚举*
+
+Pass 附件的存储策略：写回或丢弃本次结果。
+
+```cpp
+enum class StoreOp
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:39`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L39)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `Store` | `0` | - |
+| `Discard` | `1` | - |
+
+---
+
+### SynchronisationStage
+
+*枚举*
+
+Fence 插入阶段：顶点处理或像素处理之后。
+
+```cpp
+enum class SynchronisationStage
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:102`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L102)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `VertexProcessing` | `0` | - |
+| `PixelProcessing` | `1` | - |
+
+---
+
+### SystemInfo
+
+*类*
+
+能力快照入口：Current 返回当前上下文快照，Refresh 在设备重建后重新查询；未知能力保持保守值。
+
+> Capability snapshot for the current Graphics context. Values are conservative: unsupported/unknown capabilities report false/0/known=false, never a guess.
+
+```cpp
+class SystemInfo
+```
+
+来源：[`include/mikudancestudio/graphics/system_info.hpp:30`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/system_info.hpp#L30)
+
+**方法**
+
+<details><summary><code>static const SystemInfoSnapshot& Current()</code></summary>
+
+```cpp
+auto result = SystemInfo::Current();
+```
+
+</details>
+
+<details><summary><code>static bool Refresh(std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = SystemInfo::Refresh(reason);
+```
+
+</details>
+
+---
+
+### SystemInfoSnapshot
+
+*结构体*
+
+当前 Graphics 上下文的能力快照：设备、上限、特性、格式支持与坐标约定；设备替换后 epoch 递增。
+
+```cpp
+struct SystemInfoSnapshot
+```
+
+来源：[`include/mikudancestudio/graphics/system_info.hpp:8`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/system_info.hpp#L8)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `epoch` | `std::uint64_t` | `0` | - |
+| `deviceType` | `GraphicsDeviceType` | `GraphicsDeviceType::Unknown` | - |
+| `deviceName` | `std::string` | - | - |
+| `adapterName` | `std::string` | - | - |
+| `apiVersion` | `std::string` | - | - |
+| `limits` | `DeviceLimits` | - | - |
+| `features` | `GraphicsFeatures` | - | - |
+| `maxDrawsPerFrame` | `std::uint32_t` | `0` | - |
+| `usesReversedZBuffer` | `bool` | `false` | - |
+| `usesLoadStoreActions` | `bool` | `true` | - |
+| `graphicsUvStartsAtTop` | `bool` | `true` | - |
+| `formats` | `std::array<FormatSupport, 7>` | `{}` | Indexed by GraphicsFormat; filled by the context capability probe. |
+
+**方法**
+
+<details><summary><code>FormatSupport QueryFormat(GraphicsFormat format, FormatUsage usage) const</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `format` | `GraphicsFormat` | - |
+| `usage` | `FormatUsage` | - |
+
+```cpp
+auto result = systemInfoSnapshot.QueryFormat(format, usage);
+```
+
+</details>
+
+<details><summary><code>std::uint32_t QueryMsaaSamples(GraphicsFormat format) const</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `format` | `GraphicsFormat` | - |
+
+```cpp
+auto result = systemInfoSnapshot.QueryMsaaSamples(format);
+```
+
+</details>
+
+<details><summary><code>bool SupportsMsaa(GraphicsFormat format, std::uint32_t samples) const</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `format` | `GraphicsFormat` | - |
+| `samples` | `std::uint32_t` | - |
+
+```cpp
+auto result = systemInfoSnapshot.SupportsMsaa(format, samples);
+```
+
+</details>
+
+---
+
+### TextureAccess
+
+*枚举*
+
+RenderTexture 的访问位：颜色/深度附件、可采样、可拷贝回读；创建后不可更改。
+
+```cpp
+enum class TextureAccess : std::uint32_t
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:107`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L107)
+
+继承/实现：`std`, `::`, `uint32_t`
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `ColorAttachment` | `1` | - |
+| `DepthStencilAttachment` | `2` | - |
+| `Sampled` | `4` | - |
+| `CopySource` | `8` | - |
+
+---
+
+### TextureDesc
+
+*结构体*
+
+采样纹理描述：尺寸、格式与 mip 策略；创建时复制像素。
+
+```cpp
+struct TextureDesc
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:144`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L144)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `width` | `std::uint32_t` | `0` | - |
+| `height` | `std::uint32_t` | `0` | - |
+| `format` | `GraphicsFormat` | `GraphicsFormat::Rgba8Unorm` | - |
+| `mips` | `TextureMipPolicy` | `TextureMipPolicy::SingleLevel` | - |
+
+---
+
+### TextureHandle
+
+*结构体*
+
+不透明采样纹理句柄；由 Graphics::CreateTexture 返回。
+
+```cpp
+struct TextureHandle
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:163`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L163)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `std::uint64_t` | `0` | - |
+
+**方法**
+
+<details><summary><code>explicit operator bool() const</code></summary>
+
+</details>
+
+---
+
+### TextureMipPolicy
+
+*枚举*
+
+采样纹理的 mip 策略：单层或生成线性 mip 链。
+
+```cpp
+enum class TextureMipPolicy
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:139`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L139)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `SingleLevel` | `0` | - |
+| `GenerateLinear` | `1` | - |
+
+---
+
+### VertexLayout
+
+*枚举*
+
+公共顶点布局；与便携 RHI 的顶点布局一一映射，支持 PMX 的 0–4 组附加 UV。
+
+```cpp
+enum class VertexLayout
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:43`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L43)
+
+| 枚举值 | 值 | 说明 |
+| --- | --- | --- |
+| `PositionColor` | `0` | - |
+| `PositionNormalUv` | `1` | - |
+| `PositionNormalUv1` | `2` | - |
+| `PositionNormalUv2` | `3` | - |
+| `PositionNormalUv3` | `4` | - |
+| `PositionNormalUv4` | `5` | - |
+
+---
+
+### Viewport
+
+*结构体*
+
+目标像素空间的视口；左上原点、整数覆盖、深度区间 [minDepth,maxDepth]。
+
+```cpp
+struct Viewport
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:129`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L129)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `x` | `std::uint32_t` | `0` | - |
+| `y` | `std::uint32_t` | `0` | - |
+| `width` | `std::uint32_t` | `0` | - |
+| `height` | `std::uint32_t` | `0` | - |
+| `minDepth` | `float` | `0` | - |
+| `maxDepth` | `float` | `1` | - |
+
+---
+
+## 别名
+
+- [`RenderGraphRenderFunc`](#rendergraphrenderfunc) = `std::function<void(RenderGraphContext&)>`
+- [`TemporaryTextureId`](#temporarytextureid) = `RenderTextureHandle`
+
+### RenderGraphRenderFunc
+
+*别名*
+
+公共 RenderGraph 录制回调：在 Pass 内通过 `RenderGraphContext` 录制命令。
+
+```cpp
+using RenderGraphRenderFunc = std::function<void(RenderGraphContext&)>;
+```
+
+来源：[`include/mikudancestudio/graphics/render_graph.hpp:128`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L128)
+
+---
+
+### TemporaryTextureId
+
+*别名*
+
+临时渲染目标的句柄别名；在 ReleaseTemporaryRT 前有效。
+
+```cpp
+using TemporaryTextureId = RenderTextureHandle;
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:191`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L191)
+
+---
+
+## 自由函数
+
+#### `operator|`
+
+合并 TextureAccess 访问位，生成 RenderTextureDesc::access 的位掩码。
+
+```cpp
+constexpr std::uint32_t operator|(TextureAccess a, TextureAccess b)
+```
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `a` | `TextureAccess` | - |
+| `b` | `TextureAccess` | - |
+
+返回：`std::uint32_t`
+
+```cpp
+auto result = operator|(a, b);
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:113`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L113)
+
+---
+
+#### `operator|`
+
+合并 TextureAccess 访问位，生成 RenderTextureDesc::access 的位掩码。
+
+```cpp
+constexpr std::uint32_t operator|(std::uint32_t a, TextureAccess b)
+```
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `a` | `std::uint32_t` | - |
+| `b` | `TextureAccess` | - |
+
+返回：`std::uint32_t`
+
+```cpp
+auto result = operator|(a, b);
+```
+
+来源：[`include/mikudancestudio/graphics/types.hpp:116`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L116)
+
+---
