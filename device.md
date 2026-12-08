@@ -34,7 +34,7 @@
 enum class Backend
 ```
 
-来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:15`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L15)
+来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:16`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L16)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -147,7 +147,7 @@ auto& device = *native.device;
 struct Capabilities
 ```
 
-来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:298`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L298)
+来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:304`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L304)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -157,6 +157,8 @@ struct Capabilities
 | `deviceLoss` | `bool` | `false` | - |
 | `copyTexture` | `bool` | `false` | - |
 | `asyncCompute` | `bool` | `false` | A second compute queue exists and the backend can submit compute work asynchronously with a pollable/waitable token. |
+| `rayQuery` | `bool` | `false` | Inline ray tracing (Vulkan VK_KHR_acceleration_structure + VK_KHR_ray_query), available on both hardware RT GPUs and software Vulkan (Lavapipe). |
+| `softwareDevice` | `bool` | `false` | Backend selected a CPU/software rasterizer & ray tracer (e.g. Lavapipe). |
 
 ---
 
@@ -170,7 +172,7 @@ struct Capabilities
 enum class CompletionState
 ```
 
-来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:487`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L487)
+来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:517`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L517)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -193,7 +195,7 @@ enum class CompletionState
 struct CompletionToken
 ```
 
-来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:479`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L479)
+来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:490`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L490)
 
 **等待 GPU 完成**
 
@@ -231,7 +233,7 @@ return device.PollCompletion(token) == CompletionState::Complete;
 class Device
 ```
 
-来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:506`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L506)
+来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:536`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L536)
 
 **方法**
 
@@ -351,7 +353,33 @@ auto result = device.PrepareComputeProgram(computeProgramDesc);
 
 </details>
 
-<details><summary><code>virtual bool DispatchCompute(const ComputeProgramDesc&, const ComputeBinding*, std::size_t, const ComputeTextureBinding*, std::size_t, const ComputeStorageTextureBinding*, std::size_t, const ComputeSamplerBinding*, std::size_t, std::uint32_t, std::uint32_t, std::uint32_t)</code></summary>
+<details><summary><code>virtual Handle CreateBottomLevelAS(const AccelerationStructureGeometry*, std::size_t)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const AccelerationStructureGeometry*` | - |
+| `-` | `std::size_t` | - |
+
+```cpp
+auto result = device.CreateBottomLevelAS(data, value);
+```
+
+</details>
+
+<details><summary><code>virtual Handle CreateTopLevelAS(const AccelerationStructureInstance*, std::size_t)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const AccelerationStructureInstance*` | - |
+| `-` | `std::size_t` | - |
+
+```cpp
+auto result = device.CreateTopLevelAS(data, value);
+```
+
+</details>
+
+<details><summary><code>virtual bool DispatchCompute(const ComputeProgramDesc&, const ComputeBinding*, std::size_t, const ComputeTextureBinding*, std::size_t, const ComputeStorageTextureBinding*, std::size_t, const ComputeSamplerBinding*, std::size_t, std::uint32_t, std::uint32_t, std::uint32_t, const ComputeAccelerationStructureBinding* = nullptr, std::size_t = 0)</code></summary>
 
 | 参数 | 类型 | 默认值 |
 | --- | --- | --- |
@@ -367,9 +395,11 @@ auto result = device.PrepareComputeProgram(computeProgramDesc);
 | `-` | `std::uint32_t` | - |
 | `-` | `std::uint32_t` | - |
 | `-` | `std::uint32_t` | - |
+| `-` | `const ComputeAccelerationStructureBinding*` | `nullptr` |
+| `-` | `std::size_t` | `0` |
 
 ```cpp
-auto result = device.DispatchCompute(computeProgramDesc, data, value, data2, value2, data3, value3, data4, value4, value5, value6, value7);
+auto result = device.DispatchCompute(computeProgramDesc, data, value, data2, value2, data3, value3, data4, value4, value5, value6, value7, data5, value8);
 ```
 
 </details>
@@ -389,7 +419,7 @@ auto result = device.ReadTexture(handle, data, value, value2);
 
 </details>
 
-<details><summary><code>virtual ComputeToken DispatchComputeAsync(const ComputeProgramDesc&, const ComputeBinding*, std::size_t, const ComputeTextureBinding*, std::size_t, const ComputeStorageTextureBinding*, std::size_t, const ComputeSamplerBinding*, std::size_t, std::uint32_t, std::uint32_t, std::uint32_t, CompletionToken)</code></summary>
+<details><summary><code>virtual ComputeToken DispatchComputeAsync(const ComputeProgramDesc&, const ComputeBinding*, std::size_t, const ComputeTextureBinding*, std::size_t, const ComputeStorageTextureBinding*, std::size_t, const ComputeSamplerBinding*, std::size_t, std::uint32_t, std::uint32_t, std::uint32_t, CompletionToken, const ComputeAccelerationStructureBinding* = nullptr, std::size_t = 0)</code></summary>
 
 | 参数 | 类型 | 默认值 |
 | --- | --- | --- |
@@ -406,9 +436,11 @@ auto result = device.ReadTexture(handle, data, value, value2);
 | `-` | `std::uint32_t` | - |
 | `-` | `std::uint32_t` | - |
 | `-` | `CompletionToken` | - |
+| `-` | `const ComputeAccelerationStructureBinding*` | `nullptr` |
+| `-` | `std::size_t` | `0` |
 
 ```cpp
-auto result = device.DispatchComputeAsync(computeProgramDesc, data, value, data2, value2, data3, value3, data4, value4, value5, value6, value7, completionToken);
+auto result = device.DispatchComputeAsync(computeProgramDesc, data, value, data2, value2, data3, value3, data4, value4, value5, value6, value7, completionToken, data5, value8);
 ```
 
 </details>
@@ -954,7 +986,7 @@ auto result = device.RestoreAfterReset();
 enum class DeviceState
 ```
 
-来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:327`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L327)
+来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:338`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L338)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -975,7 +1007,7 @@ enum class DeviceState
 struct DeviceStatus
 ```
 
-来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:333`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L333)
+来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:344`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L344)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -1022,7 +1054,7 @@ struct OffscreenBackendDevice
 struct RasterCapabilities
 ```
 
-来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:102`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L102)
+来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:103`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L103)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -1040,7 +1072,7 @@ struct RasterCapabilities
 struct RenderTargetLimits
 ```
 
-来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:308`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L308)
+来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:319`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L319)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -1059,7 +1091,7 @@ struct RenderTargetLimits
 struct ResourceLifecycleCapabilities
 ```
 
-来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:337`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L337)
+来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:348`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L348)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -1081,7 +1113,7 @@ struct ResourceLifecycleCapabilities
 struct ShaderCapabilities
 ```
 
-来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:313`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L313)
+来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:324`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L324)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -1160,7 +1192,7 @@ std::unique_ptr<Device> CreateNullDevice()
 auto result = CreateNullDevice();
 ```
 
-来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:628`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L628)
+来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:663`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L663)
 
 ---
 
@@ -1243,7 +1275,7 @@ inline bool IsCurrentSubmission(DeviceStatus status, SubmissionIdentity submissi
 auto result = IsCurrentSubmission(status, submission);
 ```
 
-来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:349`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L349)
+来源：[`src/render/rhi/include/mikudancestudio/rhi.hpp:360`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/src/render/rhi/include/mikudancestudio/rhi.hpp#L360)
 
 ---
 
