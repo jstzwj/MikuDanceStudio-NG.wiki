@@ -2,7 +2,7 @@
 
 CommandBuffer / Graphics / SystemInfo / CommandBufferPool：应用层录制、调度、能力查询与命令缓冲区复用；RHI 类型不进入这一层。
 
-头文件：`include/mikudancestudio/graphics/command_buffer.hpp`, `include/mikudancestudio/graphics/command_buffer_pool.hpp`, `include/mikudancestudio/graphics/graphics.hpp`, `include/mikudancestudio/graphics/program.hpp`, `include/mikudancestudio/graphics/render_graph.hpp`, `include/mikudancestudio/graphics/system_info.hpp`, `include/mikudancestudio/graphics/types.hpp`, `include/mikudancestudio/graphics_frame_compiler.hpp`, `include/mikudancestudio/graphics_host.hpp`, `include/mikudancestudio/graphics_scene.hpp`
+头文件：`code/include/mikudancestudio/graphics/command_buffer.hpp`, `code/include/mikudancestudio/graphics/command_buffer_pool.hpp`, `code/include/mikudancestudio/graphics/graphics.hpp`, `code/include/mikudancestudio/graphics/program.hpp`, `code/include/mikudancestudio/graphics/render_graph.hpp`, `code/include/mikudancestudio/graphics/system_info.hpp`, `code/include/mikudancestudio/graphics/types.hpp`, `code/include/mikudancestudio/graphics_frame_compiler.hpp`, `code/include/mikudancestudio/graphics_host.hpp`, `code/include/mikudancestudio/graphics_scene.hpp`, `code/include/mikudancestudio/ray_pt_preview_denoise.hpp`, `code/include/mikudancestudio/ray_pt_preview_svgf.hpp`
 
 ## 类型
 
@@ -12,7 +12,7 @@ CommandBuffer / Graphics / SystemInfo / CommandBufferPool：应用层录制、�
 | [`AccelerationStructureInstance`](#accelerationstructureinstance) | 结构体 | 应用层 TLAS 实例描述：引用 BLAS 句柄、3×4 仿射变换、customIndex、掩码与 forceOpaque |
 | [`AccelerationStructureTriangleGeometry`](#accelerationstructuretrianglegeometry) | 结构体 | 应用层 BLAS 三角形几何描述：float3 顶点位置指针、顶点数与步幅、可选 uint32 索引及不透明标记 |
 | [`BlendFactor`](#blendfactor) | 枚举 | 混合因子；与 RHI 的 BatchRasterState 对应 |
-| [`BufferDesc`](#bufferdesc) | 结构体 | 通用缓冲描述：用途、字节数与是否动态更新 |
+| [`BufferDesc`](#bufferdesc) | 结构体 | 通用缓冲描述：用途、字节数、是否动态更新，以及结构化缓冲区的元素步长 |
 | [`BufferUsage`](#bufferusage) | 枚举 | GraphicsBuffer 的用途：顶点、索引、常量或结构化缓冲 |
 | [`ByteView`](#byteview) | 结构体 | 只读字节视图；命令与资源创建会复制所需字节，不持有调用方内存 |
 | [`Color`](#color) | 结构体 | 线性 RGBA 颜色值，用于清屏与历史初始化 |
@@ -23,7 +23,7 @@ CommandBuffer / Graphics / SystemInfo / CommandBufferPool：应用层录制、�
 | [`ComputeBindings`](#computebindings) | 结构体 | 公共计算绑定集合：buffer、采样纹理、storage texture 和 sampler 列表 |
 | [`ComputeBufferBinding`](#computebufferbinding) | 结构体 | 公共计算 buffer 绑定：槽位与 `GraphicsBufferHandle` |
 | [`ComputeFence`](#computefence) | 结构体 | 公共异步 compute fence：IsValid/IsComplete/Wait，映射到后端 compute 完成令牌 |
-| [`ComputeProgramDesc`](#computeprogramdesc) | 结构体 | 公共计算程序描述：名称、入口、HLSL/SPIR-V 以及常量、storage buffer、采样纹理、storage texture 和 sampler 绑定 |
+| [`ComputeProgramDesc`](#computeprogramdesc) | 结构体 | 公共计算程序描述：名称、入口、HLSL/SPIR-V/DXBC/DXIL 以及常量、storage buffer、采样纹理、storage texture、sampler 与加速结构绑定 |
 | [`ComputeProgramHandle`](#computeprogramhandle) | 结构体 | 公共计算程序句柄；由 `Graphics::CreateComputeProgram` 创建 |
 | [`ComputeQueueType`](#computequeuetype) | 枚举 | 异步计算队列偏好；M4 前 API 保留但返回 not_implemented |
 | [`ComputeSamplerBinding`](#computesamplerbinding) | 结构体 | 公共计算采样器绑定：槽位、线性/最近点过滤和 clamp/wrap 寻址 |
@@ -41,7 +41,7 @@ CommandBuffer / Graphics / SystemInfo / CommandBufferPool：应用层录制、�
 | [`GraphicsBufferHandle`](#graphicsbufferhandle) | 结构体 | 不透明通用缓冲句柄；由 Graphics::CreateBuffer 返回 |
 | [`GraphicsCamera`](#graphicscamera) | 结构体 | 手动相机参数：position/rotation/distance/fov/perspective、逐通道 Bezier interpolation，以及可选的 parentModel/parentBone（通过模型骨骼 attachment 组合相机世界变换） |
 | [`GraphicsDeviceType`](#graphicsdevicetype) | 枚举 | 应用层可见的后端类别，用于诊断与能力查询；不携带原生设备或句柄 |
-| [`GraphicsFeatures`](#graphicsfeatures) | 结构体 | 已实现的图形特性开关；`copyTexture` 只在后端实现精确纹理拷贝时为 true，不报告 API 理论能力 |
+| [`GraphicsFeatures`](#graphicsfeatures) | 结构体 | 当前图形上下文的特性开关；`copyTexture` 只在后端实现精确纹理拷贝时为 true，不报告 API 理论能力 |
 | [`GraphicsFence`](#graphicsfence) | 结构体 | 公共不透明完成令牌：Submit 成功后返回；IsComplete 轮询、Wait 等待并收集当前帧，ReadTarget 也会等待 |
 | [`GraphicsFenceType`](#graphicsfencetype) | 枚举 | GraphicsFence 的同步类型：图形队列或异步队列 |
 | [`GraphicsFormat`](#graphicsformat) | 枚举 | 公共纹理/渲染目标格式；由 Graphics 层映射到 RHI 内部格式，sRGB 与线性 UNORM 分开表达 |
@@ -68,18 +68,26 @@ CommandBuffer / Graphics / SystemInfo / CommandBufferPool：应用层录制、�
 | [`ProgramDesc`](#programdesc) | 结构体 | 公共图形程序描述：名称、VS/PS 模块、绑定、顶点输入和颜色输出数量 |
 | [`ProgramHandle`](#programhandle) | 结构体 | 公共图形程序句柄；由 `Graphics::CreateProgram` 创建，销毁后不可再用 |
 | [`RasterState`](#rasterstate) | 结构体 | 公共光栅状态：深度测试/写入、比较函数、混合因子、剔除、线框，以及模板测试与颜色写入掩码；与 RHI 的 BatchRasterState 对应 |
+| [`RayPTPreviewDenoiseGraphHandles`](#rayptpreviewdenoisegraphhandles) | 结构体 | 路径追踪预览降噪节点的图内资源句柄：曝光和权重参数缓冲区以及独立的 RGBA8 输出 |
+| [`RayPTPreviewDenoisePass`](#rayptpreviewdenoisepass) | 类 | 路径追踪预览的用户层计算节点：读取线性 RGBA16F 纹理，在显示空间进行 3×3 双边降噪，保留原线性累积 |
+| [`RayPTPreviewDenoiseResources`](#rayptpreviewdenoiseresources) | 类 | 管理路径追踪预览降噪程序、参数缓冲区和独立的 RGBA8 输出纹理 |
+| [`RayPTPreviewScalePass`](#rayptpreviewscalepass) | 类 | 用户层最近邻缩放节点，将 RGBA8 纹理的四个通道复制至调用方持有的独立 RGBA8 纹理；等尺寸时为逐像素复制 |
+| [`RayPTPreviewScaleResources`](#rayptpreviewscaleresources) | 类 | 管理可复用的 RGBA8 最近邻缩放计算程序，不持有输入或输出纹理 |
+| [`RayPTPreviewSvgfResources`](#rayptpreviewsvgfresources) | 类 | 管理同设备的预览重投影历史、亮度矩及方差引导空间滤波的计算资源 |
+| [`RayPTPreviewSvgfSettings`](#rayptpreviewsvgfsettings) | 结构体 | 交互预览 SVGF 参数：历史长度上限、相对深度误差、法线点积阈值和时域混合的最小新帧权重 |
 | [`RenderGraph`](#rendergraph) | 类 | 公共 RenderGraph 对象：Begin/End、导入/创建/持久导出纹理、graph buffer、共享 Scene namespace、AddPass、SetFinalOutput、Compile/Execute 和统计 |
 | [`RenderGraphAccelerationStructureBinding`](#rendergraphaccelerationstructurebinding) | 结构体 | RenderGraph 计算/RayQuery Pass 的加速结构绑定项，将图内加速结构句柄映射到指定着色器绑定槽位 |
 | [`RenderGraphAccelerationStructureHandle`](#rendergraphaccelerationstructurehandle) | 结构体 | RenderGraph 图内加速结构句柄，仅在所属 RenderGraph 的 Begin/End 期间有效，通过 ImportAccelerationStructure 导入外部 TLAS 获得 |
 | [`RenderGraphBufferBinding`](#rendergraphbufferbinding) | 结构体 | RenderGraph compute buffer 绑定：槽位与图 buffer 句柄 |
 | [`RenderGraphBufferHandle`](#rendergraphbufferhandle) | 结构体 | 公共 RenderGraph buffer 句柄；通过 `ImportBuffer` 导入，仅在图生命周期内有效 |
-| [`RenderGraphComputeBindings`](#rendergraphcomputebindings) | 结构体 | RenderGraph compute 绑定集合：图 buffer、采样纹理、storage texture 和 sampler |
+| [`RenderGraphComputeBindings`](#rendergraphcomputebindings) | 结构体 | RenderGraph compute 绑定集合：图 buffer、采样纹理、图内 RenderTarget SRV、只读/可写 storage texture、sampler 与加速结构 |
 | [`RenderGraphComputeFence`](#rendergraphcomputefence) | 结构体 | RenderGraph 异步 compute Pass 的完成 fence：Pass 名称与 `ComputeFence` |
 | [`RenderGraphComputeTextureBinding`](#rendergraphcomputetexturebinding) | 结构体 | RenderGraph compute storage texture 绑定：槽位与通过 `ImportComputeTexture` 导入的 texture 句柄 |
 | [`RenderGraphContext`](#rendergraphcontext) | 类 | 公共 RenderGraph 回调上下文：命令缓冲、RenderTarget 解析和采样视图 |
 | [`RenderGraphOptions`](#rendergraphoptions) | 结构体 | 公共 RenderGraph 选项：Pass 裁剪、相邻/native Pass 合并、Store 裁剪、MSAA、transient 别名和 owned buffer 回收 |
 | [`RenderGraphPass`](#rendergraphpass) | 类 | 类式 RenderGraph Pass 基类：Setup 声明资源和读写，Execute 只记录绘制/拷贝命令；附件与 render pass 生命周期由图持有 |
 | [`RenderGraphPassBuilder`](#rendergraphpassbuilder) | 类 | 公共 RenderGraph Pass 构建器：声明颜色/深度附件、读取、写入和录制回调，以及同步 compute dispatch |
+| [`RenderGraphRenderTextureBinding`](#rendergraphrendertexturebinding) | 结构体 | RenderGraph compute 读取光栅 RenderTarget 的绑定：槽位与图内 RenderGraphTextureHandle（零读回作为 Texture2D SRV） |
 | [`RenderGraphSampledTextureBinding`](#rendergraphsampledtexturebinding) | 结构体 | RenderGraph compute 采样纹理绑定：槽位与通过 `ImportTexture(TextureHandle)` 导入的采样纹理 |
 | [`RenderGraphSequence`](#rendergraphsequence) | 类 | 多图调度器：从各图 Produced/Imported 纹理推导依赖，稳定拓扑排序后编译、提交并等待每个 RenderGraph |
 | [`RenderGraphStats`](#rendergraphstats) | 结构体 | 公共 RenderGraph 统计：声明/编译/裁剪 Pass、native 批次、barrier、异步 compute、导入/transient/reused buffer、持久/导入纹理和别名诊断 |
@@ -97,7 +105,7 @@ CommandBuffer / Graphics / SystemInfo / CommandBufferPool：应用层录制、�
 | [`SceneFramePass`](#sceneframepass) | 类 | 完整 SceneFrame 的类式 Graph Pass bridge：Setup 声明最终目标，Compile 时合并已编译的 SceneFrame command stream |
 | [`SceneRenderGraph`](#scenerendergraph) | 类 | Scene 级类式 RenderGraph：BeginScene 创建 color/depth 并收集 Configure/Opaque/Transparent，或 BeginSceneFrame 将完整 SceneFrame 作为类 Pass 重放 |
 | [`SceneRenderTargets`](#scenerendertargets) | 结构体 | SceneRenderGraph 的 color/depth 图内目标句柄 |
-| [`ShaderBinding`](#shaderbinding) | 结构体 | 公共着色器绑定声明：种类、槽位、阶段掩码、字节数、成员、sRGB 与采样器过滤/寻址状态 |
+| [`ShaderBinding`](#shaderbinding) | 结构体 | 公共着色器绑定声明：种类、槽位、阶段掩码、字节数、可选的反射变量名（D3D11 按名对齐原生寄存器）、成员、sRGB、采样器过滤/寻址状态与只读 storage buffer 提示 |
 | [`ShaderBindingKind`](#shaderbindingkind) | 枚举 | 公共着色器绑定种类：Constants、Texture、Sampler、StorageBuffer、StorageTexture |
 | [`ShaderConstantMember`](#shaderconstantmember) | 结构体 | 公共常量成员反射：名称、类型、偏移、数组数量和步长 |
 | [`ShaderModule`](#shadermodule) | 结构体 | 公共着色器模块：阶段、入口、HLSL 源码、SPIR-V 字节和旧版 HLSL 标记 |
@@ -127,7 +135,7 @@ CommandBuffer / Graphics / SystemInfo / CommandBufferPool：应用层录制、�
 struct AccelerationStructureHandle
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:218`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L218)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:218`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L218)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -151,7 +159,7 @@ struct AccelerationStructureHandle
 struct AccelerationStructureInstance
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:230`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L230)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:230`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L230)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -173,7 +181,7 @@ struct AccelerationStructureInstance
 struct AccelerationStructureTriangleGeometry
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:222`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L222)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:222`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L222)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -196,7 +204,7 @@ struct AccelerationStructureTriangleGeometry
 enum class BlendFactor
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:88`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L88)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:88`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L88)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -218,19 +226,20 @@ enum class BlendFactor
 
 *结构体*
 
-通用缓冲描述：用途、字节数与是否动态更新。
+通用缓冲描述：用途、字节数、是否动态更新，以及结构化缓冲区的元素步长。
 
 ```cpp
 struct BufferDesc
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:272`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L272)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:272`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L272)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `usage` | `BufferUsage` | `BufferUsage::Constant` | - |
 | `size` | `std::size_t` | `0` | - |
 | `dynamic` | `bool` | `false` | - |
+| `stride` | `std::uint32_t` | `0` | Element stride for BufferUsage::Structured. Nonzero declares a structured buffer to the backend; zero keeps a raw byte view. |
 
 ---
 
@@ -244,7 +253,7 @@ GraphicsBuffer 的用途：顶点、索引、常量或结构化缓冲。
 enum class BufferUsage
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:60`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L60)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:60`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L60)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -265,7 +274,7 @@ enum class BufferUsage
 struct ByteView
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:137`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L137)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:137`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L137)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -284,7 +293,7 @@ struct ByteView
 struct Color
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:142`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L142)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:142`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L142)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -307,7 +316,7 @@ struct Color
 class CommandBuffer
 ```
 
-来源：[`include/mikudancestudio/graphics/command_buffer.hpp:14`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/command_buffer.hpp#L14)
+来源：[`code/include/mikudancestudio/graphics/command_buffer.hpp:14`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/command_buffer.hpp#L14)
 
 **方法**
 
@@ -464,6 +473,21 @@ Bind a render target as a sampled texture. Requires a later pass to declare the 
 | --- | --- | --- |
 | `slot` | `std::uint32_t` | - |
 | `texture` | `RenderTextureHandle` | - |
+
+```cpp
+commandBuffer.SetTexture(slot, texture);
+```
+
+</details>
+
+<details><summary><code>void SetTexture(std::uint32_t slot, ComputeTextureHandle texture)</code></summary>
+
+Bind a same-device compute storage texture (Rgba8, Rgba16Float or R32Float) as a sampled pixel-shader texture without CPU readback or copy.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `slot` | `std::uint32_t` | - |
+| `texture` | `ComputeTextureHandle` | - |
 
 ```cpp
 commandBuffer.SetTexture(slot, texture);
@@ -744,7 +768,7 @@ auto result = commandBuffer.Name();
 class CommandBufferPool
 ```
 
-来源：[`include/mikudancestudio/graphics/command_buffer_pool.hpp:8`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/command_buffer_pool.hpp#L8)
+来源：[`code/include/mikudancestudio/graphics/command_buffer_pool.hpp:8`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/command_buffer_pool.hpp#L8)
 
 **方法**
 
@@ -792,7 +816,7 @@ auto result = CommandBufferPool::Stats();
 enum class CompareOp
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:66`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L66)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:66`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L66)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -817,7 +841,7 @@ enum class CompareOp
 struct ComputeAccelerationStructureBinding
 ```
 
-来源：[`include/mikudancestudio/graphics/program.hpp:125`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L125)
+来源：[`code/include/mikudancestudio/graphics/program.hpp:136`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/program.hpp#L136)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -836,7 +860,7 @@ struct ComputeAccelerationStructureBinding
 struct ComputeBindings
 ```
 
-来源：[`include/mikudancestudio/graphics/program.hpp:129`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L129)
+来源：[`code/include/mikudancestudio/graphics/program.hpp:140`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/program.hpp#L140)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -858,7 +882,7 @@ struct ComputeBindings
 struct ComputeBufferBinding
 ```
 
-来源：[`include/mikudancestudio/graphics/program.hpp:108`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L108)
+来源：[`code/include/mikudancestudio/graphics/program.hpp:119`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/program.hpp#L119)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -877,7 +901,7 @@ struct ComputeBufferBinding
 struct ComputeFence
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:342`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L342)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:348`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L348)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -920,13 +944,13 @@ auto result = computeFence.Wait(timeoutMs);
 
 *结构体*
 
-公共计算程序描述：名称、入口、HLSL/SPIR-V 以及常量、storage buffer、采样纹理、storage texture 和 sampler 绑定。
+公共计算程序描述：名称、入口、HLSL/SPIR-V/DXBC/DXIL 以及常量、storage buffer、采样纹理、storage texture、sampler 与加速结构绑定。
 
 ```cpp
 struct ComputeProgramDesc
 ```
 
-来源：[`include/mikudancestudio/graphics/program.hpp:97`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L97)
+来源：[`code/include/mikudancestudio/graphics/program.hpp:104`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/program.hpp#L104)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -934,6 +958,8 @@ struct ComputeProgramDesc
 | `entry` | `std::string` | `"main"` | - |
 | `hlsl` | `std::string` | - | - |
 | `spirv` | `std::vector<std::uint8_t>` | - | - |
+| `dxbc` | `std::vector<std::uint8_t>` | - | Precompiled DXBC container for the D3D backends; ignored by Vulkan. |
+| `dxil` | `std::vector<std::uint8_t>` | - | Precompiled DXIL container (D3D12 cs_6_x, needed for inline ray query). |
 | `bindings` | `std::vector<ShaderBinding>` | - | Constants, StorageBuffer, Texture, StorageTexture and Sampler bindings. Sampled textures use ComputeTextureBinding; storage textures use ComputeStorageTextureBinding; sampler state uses ComputeSamplerBinding. |
 
 ---
@@ -948,7 +974,7 @@ struct ComputeProgramDesc
 struct ComputeProgramHandle
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:210`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L210)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:210`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L210)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -972,7 +998,7 @@ struct ComputeProgramHandle
 enum class ComputeQueueType
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:110`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L110)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:110`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L110)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -992,7 +1018,7 @@ enum class ComputeQueueType
 struct ComputeSamplerBinding
 ```
 
-来源：[`include/mikudancestudio/graphics/program.hpp:120`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L120)
+来源：[`code/include/mikudancestudio/graphics/program.hpp:131`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/program.hpp#L131)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -1012,7 +1038,7 @@ struct ComputeSamplerBinding
 struct ComputeStorageTextureBinding
 ```
 
-来源：[`include/mikudancestudio/graphics/program.hpp:116`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L116)
+来源：[`code/include/mikudancestudio/graphics/program.hpp:127`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/program.hpp#L127)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -1031,7 +1057,7 @@ struct ComputeStorageTextureBinding
 struct ComputeTextureBinding
 ```
 
-来源：[`include/mikudancestudio/graphics/program.hpp:112`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L112)
+来源：[`code/include/mikudancestudio/graphics/program.hpp:123`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/program.hpp#L123)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -1050,7 +1076,7 @@ struct ComputeTextureBinding
 struct ComputeTextureDesc
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:239`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L239)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:239`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L239)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -1070,7 +1096,7 @@ struct ComputeTextureDesc
 struct ComputeTextureHandle
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:214`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L214)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:214`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L214)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -1094,7 +1120,7 @@ struct ComputeTextureHandle
 class ConfigureSceneRTPass : public RenderGraphPass
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:390`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L390)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:400`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L400)
 
 继承/实现：`public`, `RenderGraphPass`
 
@@ -1149,7 +1175,7 @@ configureSceneRTPass.Execute(renderGraphContext);
 enum class CullMode
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:101`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L101)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:101`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L101)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -1169,7 +1195,7 @@ enum class CullMode
 struct DeviceLimits
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:297`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L297)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:300`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L300)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -1192,7 +1218,7 @@ struct DeviceLimits
 class DrawSceneObjectPass : public RenderGraphPass
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:402`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L402)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:412`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L412)
 
 继承/实现：`public`, `RenderGraphPass`
 
@@ -1265,7 +1291,7 @@ drawSceneObjectPass.Execute(context);
 struct FormatSupport
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:290`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L290)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:293`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L293)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -1288,7 +1314,7 @@ struct FormatSupport
 enum class FormatUsage
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:33`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L33)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:33`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L33)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -1311,7 +1337,7 @@ enum class FormatUsage
 class Graphics
 ```
 
-来源：[`include/mikudancestudio/graphics/graphics.hpp:10`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/graphics.hpp#L10)
+来源：[`code/include/mikudancestudio/graphics/graphics.hpp:10`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/graphics.hpp#L10)
 
 **方法**
 
@@ -1797,7 +1823,7 @@ auto result = Graphics::Stats();
 struct GraphicsBufferHandle
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:202`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L202)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:202`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L202)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -1821,7 +1847,7 @@ struct GraphicsBufferHandle
 struct GraphicsCamera
 ```
 
-来源：[`include/mikudancestudio/graphics_scene.hpp:29`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_scene.hpp#L29)
+来源：[`code/include/mikudancestudio/graphics_scene.hpp:29`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics_scene.hpp#L29)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -1846,7 +1872,7 @@ struct GraphicsCamera
 enum class GraphicsDeviceType
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:10`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L10)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:10`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L10)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -1864,13 +1890,13 @@ enum class GraphicsDeviceType
 
 *结构体*
 
-已实现的图形特性开关；`copyTexture` 只在后端实现精确纹理拷贝时为 true，不报告 API 理论能力。
+当前图形上下文的特性开关；`copyTexture` 只在后端实现精确纹理拷贝时为 true，不报告 API 理论能力。
 
 ```cpp
 struct GraphicsFeatures
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:303`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L303)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:306`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L306)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -1886,6 +1912,10 @@ struct GraphicsFeatures
 | `graphicsFence` | `bool` | `false` | - |
 | `rayQuery` | `bool` | `false` | - |
 | `softwareDevice` | `bool` | `false` | - |
+| `shaderInt64Atomics` | `bool` | `false` | 实际设备已启用 64 位整数着色器运算及存储缓冲区 64 位整数原子操作。 |
+| `shaderFloat16Storage` | `bool` | `false` | 实际设备已启用原生 16 位浮点着色器运算及 16 位存储缓冲区访问。 |
+
+**相关类型**：`graphics::SystemInfo`、`rhi::Capabilities`
 
 ---
 
@@ -1899,7 +1929,7 @@ struct GraphicsFeatures
 struct GraphicsFence
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:334`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L334)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:340`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L340)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -1948,7 +1978,7 @@ GraphicsFence 的同步类型：图形队列或异步队列。
 enum class GraphicsFenceType
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:115`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L115)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:115`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L115)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -1967,7 +1997,7 @@ enum class GraphicsFenceType
 enum class GraphicsFormat
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:19`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L19)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:19`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L19)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -1993,7 +2023,7 @@ enum class GraphicsFormat
 class GraphicsHost
 ```
 
-来源：[`include/mikudancestudio/graphics_host.hpp:69`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_host.hpp#L69)
+来源：[`code/include/mikudancestudio/graphics_host.hpp:69`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics_host.hpp#L69)
 
 **方法**
 
@@ -2373,7 +2403,7 @@ auto result = graphicsHost.Bind();
 struct GraphicsMemoryStats
 ```
 
-来源：[`include/mikudancestudio/graphics_host.hpp:64`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_host.hpp#L64)
+来源：[`code/include/mikudancestudio/graphics_host.hpp:64`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics_host.hpp#L64)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -2392,7 +2422,7 @@ struct GraphicsMemoryStats
 struct GraphicsModelMotion
 ```
 
-来源：[`include/mikudancestudio/graphics_scene.hpp:24`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_scene.hpp#L24)
+来源：[`code/include/mikudancestudio/graphics_scene.hpp:24`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics_scene.hpp#L24)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -2411,7 +2441,7 @@ PMM 显式模型槽：slot 为 PMM 槽号，path 为该槽模型文件；优先�
 struct GraphicsModelSlot
 ```
 
-来源：[`include/mikudancestudio/graphics_scene.hpp:19`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_scene.hpp#L19)
+来源：[`code/include/mikudancestudio/graphics_scene.hpp:19`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics_scene.hpp#L19)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -2430,7 +2460,7 @@ struct GraphicsModelSlot
 struct GraphicsResult
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:311`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L311)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:317`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L317)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -2457,7 +2487,7 @@ struct GraphicsResult
 class GraphicsScene
 ```
 
-来源：[`include/mikudancestudio/graphics_scene.hpp:67`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_scene.hpp#L67)
+来源：[`code/include/mikudancestudio/graphics_scene.hpp:67`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics_scene.hpp#L67)
 
 **构建 Legacy 与 ShadowGraph 两个 A/B 帧**
 
@@ -2939,7 +2969,7 @@ graphicsScene.ClearCameraOverride();
 struct GraphicsSceneDesc
 ```
 
-来源：[`include/mikudancestudio/graphics_scene.hpp:44`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_scene.hpp#L44)
+来源：[`code/include/mikudancestudio/graphics_scene.hpp:44`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics_scene.hpp#L44)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -2967,7 +2997,7 @@ struct GraphicsSceneDesc
 struct GraphicsStats
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:317`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L317)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:323`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L323)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -2990,7 +3020,7 @@ struct GraphicsStats
 struct GraphicsWindowDesc
 ```
 
-来源：[`include/mikudancestudio/graphics_host.hpp:54`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_host.hpp#L54)
+来源：[`code/include/mikudancestudio/graphics_host.hpp:54`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics_host.hpp#L54)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -3012,7 +3042,7 @@ struct GraphicsWindowDesc
 enum class GraphicsWindowSystem
 ```
 
-来源：[`include/mikudancestudio/graphics_host.hpp:46`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_host.hpp#L46)
+来源：[`code/include/mikudancestudio/graphics_host.hpp:46`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics_host.hpp#L46)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -3034,7 +3064,7 @@ enum class GraphicsWindowSystem
 enum class IndexFormat
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:56`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L56)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:56`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L56)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -3053,7 +3083,7 @@ Pass 附件的加载策略：保留、清空或丢弃旧内容。
 enum class LoadOp
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:39`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L39)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:39`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L39)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -3073,7 +3103,7 @@ enum class LoadOp
 struct MaterialDesc
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:262`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L262)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:262`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L262)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -3094,7 +3124,7 @@ struct MaterialDesc
 struct MaterialHandle
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:198`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L198)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:198`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L198)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -3118,7 +3148,7 @@ struct MaterialHandle
 enum class MaterialKind
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:106`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L106)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:106`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L106)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -3139,7 +3169,7 @@ enum class MaterialKind
 struct Matrix4x4
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:152`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L152)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:152`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L152)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -3157,7 +3187,7 @@ struct Matrix4x4
 struct MeshDesc
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:255`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L255)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:255`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L255)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -3178,7 +3208,7 @@ struct MeshDesc
 struct MeshHandle
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:186`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L186)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:186`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L186)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -3204,7 +3234,7 @@ struct MeshHandle
 class OfflineRenderGraphCompiler
 ```
 
-来源：[`include/mikudancestudio/graphics_frame_compiler.hpp:16`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_frame_compiler.hpp#L16)
+来源：[`code/include/mikudancestudio/graphics_frame_compiler.hpp:16`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics_frame_compiler.hpp#L16)
 
 **注意**
 
@@ -3319,7 +3349,7 @@ CommandBufferPool 统计：获取、释放、复用、分配次数与池字节�
 struct PoolStats
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:323`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L323)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:329`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L329)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -3341,7 +3371,7 @@ struct PoolStats
 struct ProgramDesc
 ```
 
-来源：[`include/mikudancestudio/graphics/program.hpp:87`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L87)
+来源：[`code/include/mikudancestudio/graphics/program.hpp:94`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/program.hpp#L94)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -3364,7 +3394,7 @@ struct ProgramDesc
 struct ProgramHandle
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:206`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L206)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:206`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L206)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -3388,7 +3418,7 @@ struct ProgramHandle
 struct RasterState
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:167`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L167)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:167`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L167)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -3412,6 +3442,516 @@ struct RasterState
 
 ---
 
+### RayPTPreviewDenoiseGraphHandles
+
+*结构体*
+
+路径追踪预览降噪节点的图内资源句柄：曝光和权重参数缓冲区以及独立的 RGBA8 输出。
+
+```cpp
+struct RayPTPreviewDenoiseGraphHandles
+```
+
+来源：[`code/include/mikudancestudio/ray_pt_preview_denoise.hpp:13`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/ray_pt_preview_denoise.hpp#L13)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `params` | `graphics::RenderGraphBufferHandle` | `{}` | - |
+| `output` | `graphics::ComputeTextureHandle` | `{}` | - |
+
+---
+
+### RayPTPreviewDenoisePass
+
+*类*
+
+路径追踪预览的用户层计算节点：读取线性 RGBA16F 纹理，在显示空间进行 3×3 双边降噪，保留原线性累积。
+
+> Reads the imported Rgba16Float film at the denoiser's full output extent. Must be added after the path trace (and before any consumer of its result).
+
+```cpp
+class RayPTPreviewDenoisePass final : public graphics::RenderGraphPass
+```
+
+来源：[`code/include/mikudancestudio/ray_pt_preview_denoise.hpp:52`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/ray_pt_preview_denoise.hpp#L52)
+
+继承/实现：`public`, `graphics`, `::`, `RenderGraphPass`
+
+**方法**
+
+<details><summary><code>RayPTPreviewDenoisePass(const RayPTPreviewDenoiseResources& resources, graphics::ComputeTextureHandle linear, RayPTPreviewDenoiseGraphHandles handles)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `resources` | `const RayPTPreviewDenoiseResources&` | - |
+| `linear` | `graphics::ComputeTextureHandle` | - |
+| `handles` | `RayPTPreviewDenoiseGraphHandles` | - |
+
+```cpp
+RayPTPreviewDenoisePass instance(resources, linear, handles);
+```
+
+</details>
+
+<details><summary><code>void Setup(graphics::RenderGraphPassBuilder& builder) override</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `builder` | `graphics::RenderGraphPassBuilder&` | - |
+
+```cpp
+rayPTPreviewDenoisePass.Setup(builder);
+```
+
+</details>
+
+<details><summary><code>void Execute(graphics::RenderGraphContext&) override</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `graphics::RenderGraphContext&` | - |
+
+```cpp
+rayPTPreviewDenoisePass.Execute(renderGraphContext);
+```
+
+</details>
+
+---
+
+### RayPTPreviewDenoiseResources
+
+*类*
+
+管理路径追踪预览降噪程序、参数缓冲区和独立的 RGBA8 输出纹理。在资源所属的 GraphicsHost 处于绑定状态时创建、更新和释放。
+
+> Owns a display-referred RGBA8 result, separate from the path tracer's film. Build, update and release with the owning GraphicsHost bound.
+
+```cpp
+class RayPTPreviewDenoiseResources
+```
+
+来源：[`code/include/mikudancestudio/ray_pt_preview_denoise.hpp:20`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/ray_pt_preview_denoise.hpp#L20)
+
+**方法**
+
+<details><summary><code>RayPTPreviewDenoiseResources() = default</code></summary>
+
+```cpp
+RayPTPreviewDenoiseResources instance();
+```
+
+</details>
+
+<details><summary><code>~RayPTPreviewDenoiseResources()</code></summary>
+
+</details>
+
+<details><summary><code>RayPTPreviewDenoiseResources(const RayPTPreviewDenoiseResources&) = delete</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const RayPTPreviewDenoiseResources&` | - |
+
+```cpp
+RayPTPreviewDenoiseResources instance(rayPTPreviewDenoiseResources);
+```
+
+</details>
+
+<details><summary><code>RayPTPreviewDenoiseResources& operator=(const RayPTPreviewDenoiseResources&) = delete</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const RayPTPreviewDenoiseResources&` | - |
+
+</details>
+
+<details><summary><code>bool Build(std::uint32_t width, std::uint32_t height, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `width` | `std::uint32_t` | - |
+| `height` | `std::uint32_t` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = rayPTPreviewDenoiseResources.Build(width, height, reason);
+```
+
+</details>
+
+<details><summary><code>bool UpdateParams(float exposure, float tolerance, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `exposure` | `float` | - |
+| `tolerance` | `float` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = rayPTPreviewDenoiseResources.UpdateParams(exposure, tolerance, reason);
+```
+
+</details>
+
+<details><summary><code>void Release()</code></summary>
+
+```cpp
+rayPTPreviewDenoiseResources.Release();
+```
+
+</details>
+
+<details><summary><code>bool Valid() const</code></summary>
+
+```cpp
+auto result = rayPTPreviewDenoiseResources.Valid();
+```
+
+</details>
+
+<details><summary><code>graphics::ComputeTextureHandle OutputTexture() const</code></summary>
+
+```cpp
+auto result = rayPTPreviewDenoiseResources.OutputTexture();
+```
+
+</details>
+
+<details><summary><code>bool ReadOutputRgba(std::vector<std::uint8_t>& rgba, std::string& reason) const</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `rgba` | `std::vector<std::uint8_t>&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = rayPTPreviewDenoiseResources.ReadOutputRgba(rgba, reason);
+```
+
+</details>
+
+---
+
+### RayPTPreviewScalePass
+
+*类*
+
+用户层最近邻缩放节点，将 RGBA8 纹理的四个通道复制至调用方持有的独立 RGBA8 纹理；等尺寸时为逐像素复制。
+
+> Copies/scales all four channels to a distinct, caller-owned RGBA8 texture. Both textures must be imported; width and height are the destination extent.
+
+```cpp
+class RayPTPreviewScalePass final : public graphics::RenderGraphPass
+```
+
+来源：[`code/include/mikudancestudio/ray_pt_preview_denoise.hpp:85`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/ray_pt_preview_denoise.hpp#L85)
+
+继承/实现：`public`, `graphics`, `::`, `RenderGraphPass`
+
+**方法**
+
+<details><summary><code>RayPTPreviewScalePass(const RayPTPreviewScaleResources& resources, graphics::ComputeTextureHandle input, graphics::ComputeTextureHandle output, std::uint32_t width, std::uint32_t height)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `resources` | `const RayPTPreviewScaleResources&` | - |
+| `input` | `graphics::ComputeTextureHandle` | - |
+| `output` | `graphics::ComputeTextureHandle` | - |
+| `width` | `std::uint32_t` | - |
+| `height` | `std::uint32_t` | - |
+
+```cpp
+RayPTPreviewScalePass instance(resources, input, output, width, height);
+```
+
+</details>
+
+<details><summary><code>void Setup(graphics::RenderGraphPassBuilder& builder) override</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `builder` | `graphics::RenderGraphPassBuilder&` | - |
+
+```cpp
+rayPTPreviewScalePass.Setup(builder);
+```
+
+</details>
+
+<details><summary><code>void Execute(graphics::RenderGraphContext&) override</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `graphics::RenderGraphContext&` | - |
+
+```cpp
+rayPTPreviewScalePass.Execute(renderGraphContext);
+```
+
+</details>
+
+---
+
+### RayPTPreviewScaleResources
+
+*类*
+
+管理可复用的 RGBA8 最近邻缩放计算程序，不持有输入或输出纹理。
+
+> Owns only the reusable RGBA8 nearest-neighbor scale program.
+
+```cpp
+class RayPTPreviewScaleResources
+```
+
+来源：[`code/include/mikudancestudio/ray_pt_preview_denoise.hpp:67`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/ray_pt_preview_denoise.hpp#L67)
+
+**方法**
+
+<details><summary><code>RayPTPreviewScaleResources() = default</code></summary>
+
+```cpp
+RayPTPreviewScaleResources instance();
+```
+
+</details>
+
+<details><summary><code>~RayPTPreviewScaleResources()</code></summary>
+
+</details>
+
+<details><summary><code>RayPTPreviewScaleResources(const RayPTPreviewScaleResources&) = delete</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const RayPTPreviewScaleResources&` | - |
+
+```cpp
+RayPTPreviewScaleResources instance(rayPTPreviewScaleResources);
+```
+
+</details>
+
+<details><summary><code>RayPTPreviewScaleResources& operator=(const RayPTPreviewScaleResources&) = delete</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const RayPTPreviewScaleResources&` | - |
+
+</details>
+
+<details><summary><code>bool Build(std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = rayPTPreviewScaleResources.Build(reason);
+```
+
+</details>
+
+<details><summary><code>void Release()</code></summary>
+
+```cpp
+rayPTPreviewScaleResources.Release();
+```
+
+</details>
+
+<details><summary><code>bool Valid() const</code></summary>
+
+```cpp
+auto result = rayPTPreviewScaleResources.Valid();
+```
+
+</details>
+
+---
+
+### RayPTPreviewSvgfResources
+
+*类*
+
+管理同设备的预览重投影历史、亮度矩及方差引导空间滤波的计算资源。只处理显示，不写回路径追踪累积。
+
+> Bound to the current GraphicsHost. Reuse at one extent, invalidate when scene content changes, and release with the owning host bound (like RayPTGpuResources).
+
+```cpp
+class RayPTPreviewSvgfResources
+```
+
+来源：[`code/include/mikudancestudio/ray_pt_preview_svgf.hpp:16`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/ray_pt_preview_svgf.hpp#L16)
+
+**注意**
+
+- 仅在图执行成功且帧未被取消时提交历史；场景、设备和尺寸不兼容时使历史失效。
+
+**方法**
+
+<details><summary><code>RayPTPreviewSvgfResources() = default</code></summary>
+
+```cpp
+RayPTPreviewSvgfResources instance();
+```
+
+</details>
+
+<details><summary><code>~RayPTPreviewSvgfResources()</code></summary>
+
+</details>
+
+<details><summary><code>RayPTPreviewSvgfResources(const RayPTPreviewSvgfResources&) = delete</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const RayPTPreviewSvgfResources&` | - |
+
+```cpp
+RayPTPreviewSvgfResources instance(rayPTPreviewSvgfResources);
+```
+
+</details>
+
+<details><summary><code>RayPTPreviewSvgfResources& operator=(const RayPTPreviewSvgfResources&) = delete</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `-` | `const RayPTPreviewSvgfResources&` | - |
+
+</details>
+
+<details><summary><code>bool Build(std::uint32_t width, std::uint32_t height, std::string& reason)</code></summary>
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `width` | `std::uint32_t` | - |
+| `height` | `std::uint32_t` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = rayPTPreviewSvgfResources.Build(width, height, reason);
+```
+
+</details>
+
+<details><summary><code>bool UpdateParams(const RayPTCamera& camera, float exposure, std::string& reason, bool allowHistory = true, std::uint32_t filmSamples = 1, const RayPTPreviewSvgfSettings& settings = {})</code></summary>
+
+filmSamples is the total spp already represented by the linear film. With allowHistory=false the raw film mean seeds new history without blending twice.
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `camera` | `const RayPTCamera&` | - |
+| `exposure` | `float` | - |
+| `reason` | `std::string&` | - |
+| `allowHistory` | `bool` | `true` |
+| `filmSamples` | `std::uint32_t` | `1` |
+| `settings` | `const RayPTPreviewSvgfSettings&` | `{}` |
+
+```cpp
+auto result = rayPTPreviewSvgfResources.UpdateParams(camera, exposure, reason, allowHistory, filmSamples, settings);
+```
+
+</details>
+
+<details><summary><code>void CommitFrame()</code></summary>
+
+Only after the enqueued graph has completed successfully on the GPU.
+
+```cpp
+rayPTPreviewSvgfResources.CommitFrame();
+```
+
+</details>
+
+<details><summary><code>void InvalidateHistory()</code></summary>
+
+```cpp
+rayPTPreviewSvgfResources.InvalidateHistory();
+```
+
+</details>
+
+<details><summary><code>void Release()</code></summary>
+
+```cpp
+rayPTPreviewSvgfResources.Release();
+```
+
+</details>
+
+<details><summary><code>bool Valid() const</code></summary>
+
+```cpp
+auto result = rayPTPreviewSvgfResources.Valid();
+```
+
+</details>
+
+<details><summary><code>graphics::ComputeTextureHandle OutputTexture() const</code></summary>
+
+```cpp
+auto result = rayPTPreviewSvgfResources.OutputTexture();
+```
+
+</details>
+
+<details><summary><code>bool ReadOutputRgba(std::vector<std::uint8_t>& rgba, std::string& reason) const</code></summary>
+
+The caller must wait for the produced frame before reading (commit may follow readback).
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `rgba` | `std::vector<std::uint8_t>&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = rayPTPreviewSvgfResources.ReadOutputRgba(rgba, reason);
+```
+
+</details>
+
+<details><summary><code>bool ReadHistoryLength(std::vector<float>& length, std::string& reason) const</code></summary>
+
+Explicit diagnostic readback of the last committed frame (row-major; 0 for invalid guides).
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `length` | `std::vector<float>&` | - |
+| `reason` | `std::string&` | - |
+
+```cpp
+auto result = rayPTPreviewSvgfResources.ReadHistoryLength(length, reason);
+```
+
+</details>
+
+---
+
+### RayPTPreviewSvgfSettings
+
+*结构体*
+
+交互预览 SVGF 参数：历史长度上限、相对深度误差、法线点积阈值和时域混合的最小新帧权重。
+
+```cpp
+struct RayPTPreviewSvgfSettings
+```
+
+来源：[`code/include/mikudancestudio/ray_pt_preview_svgf.hpp:7`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/ray_pt_preview_svgf.hpp#L7)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `historyMax` | `std::uint32_t` | `16` | - |
+| `depthRel` | `float` | `0.05f` | - |
+| `normalDot` | `float` | `0.9f` | - |
+| `alphaMin` | `float` | `0.05f` | - |
+
+---
+
 ### RenderGraph
 
 *类*
@@ -3424,7 +3964,7 @@ struct RasterState
 class RenderGraph
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:243`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L243)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:253`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L253)
 
 **编译并提交一个类式 Pass 图**
 
@@ -3597,7 +4137,7 @@ auto result = renderGraph.ImportSceneFrame(frame, reason);
 
 <details><summary><code>TextureHandle ImportTexture(TextureHandle texture)</code></summary>
 
-Import an existing sampled texture for a graph compute pass.
+Keep sampled textures alive through compute and interleaved raster execution.
 
 | 参数 | 类型 | 默认值 |
 | --- | --- | --- |
@@ -3884,7 +4424,7 @@ RenderGraph 计算/RayQuery Pass 的加速结构绑定项，将图内加速结�
 struct RenderGraphAccelerationStructureBinding
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:40`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L40)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:40`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L40)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -3903,7 +4443,7 @@ RenderGraph 图内加速结构句柄，仅在所属 RenderGraph 的 Begin/End �
 struct RenderGraphAccelerationStructureHandle
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:30`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L30)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:30`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L30)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -3927,7 +4467,7 @@ RenderGraph compute buffer 绑定：槽位与图 buffer 句柄。
 struct RenderGraphBufferBinding
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:35`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L35)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:35`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L35)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -3946,7 +4486,7 @@ struct RenderGraphBufferBinding
 struct RenderGraphBufferHandle
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:25`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L25)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:25`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L25)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -3964,13 +4504,13 @@ struct RenderGraphBufferHandle
 
 *结构体*
 
-RenderGraph compute 绑定集合：图 buffer、采样纹理、storage texture 和 sampler。
+RenderGraph compute 绑定集合：图 buffer、采样纹理、图内 RenderTarget SRV、只读/可写 storage texture、sampler 与加速结构。
 
 ```cpp
 struct RenderGraphComputeBindings
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:55`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L55)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:60`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L60)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -3979,6 +4519,8 @@ struct RenderGraphComputeBindings
 | `storageTextures` | `std::vector<ComputeStorageTextureBinding>` | - | - |
 | `graphStorageTextures` | `std::vector<RenderGraphComputeTextureBinding>` | - | - |
 | `graphTextures` | `std::vector<RenderGraphSampledTextureBinding>` | - | - |
+| `graphRenderTextures` | `std::vector<RenderGraphRenderTextureBinding>` | - | Graph render targets (e.g. G-Buffer color attachments) read by this compute pass as Texture2D SRVs without CPU readback. |
+| `graphSampledComputeTextures` | `std::vector<RenderGraphComputeTextureBinding>` | - | Same-device compute textures bound as read-only Texture2D SRVs. |
 | `samplers` | `std::vector<ComputeSamplerBinding>` | - | - |
 | `accelerationStructures` | `std::vector<RenderGraphAccelerationStructureBinding>` | - | - |
 
@@ -3994,7 +4536,7 @@ RenderGraph 异步 compute Pass 的完成 fence：Pass 名称与 `ComputeFence`�
 struct RenderGraphComputeFence
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:88`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L88)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:98`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L98)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -4013,7 +4555,7 @@ RenderGraph compute storage texture 绑定：槽位与通过 `ImportComputeTextu
 struct RenderGraphComputeTextureBinding
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:45`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L45)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:45`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L45)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -4034,7 +4576,7 @@ struct RenderGraphComputeTextureBinding
 class RenderGraphContext
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:121`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L121)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:131`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L131)
 
 **方法**
 
@@ -4100,7 +4642,7 @@ renderGraphContext.AppendSceneFrame(frame);
 struct RenderGraphOptions
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:65`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L65)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:75`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L75)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -4126,7 +4668,7 @@ struct RenderGraphOptions
 class RenderGraphPass
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:150`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L150)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:160`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L160)
 
 **用类式 Pass 清空目标**
 
@@ -4222,7 +4764,7 @@ renderGraphPass.Execute(context);
 class RenderGraphPassBuilder
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:159`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L159)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:169`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L169)
 
 **方法**
 
@@ -4540,6 +5082,25 @@ renderGraphPassBuilder.SetName(name);
 
 ---
 
+### RenderGraphRenderTextureBinding
+
+*结构体*
+
+RenderGraph compute 读取光栅 RenderTarget 的绑定：槽位与图内 RenderGraphTextureHandle（零读回作为 Texture2D SRV）。
+
+```cpp
+struct RenderGraphRenderTextureBinding
+```
+
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:55`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L55)
+
+| 成员 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `slot` | `std::uint32_t` | `0` | - |
+| `texture` | `RenderGraphTextureHandle` | `{}` | - |
+
+---
+
 ### RenderGraphSampledTextureBinding
 
 *结构体*
@@ -4550,7 +5111,7 @@ RenderGraph compute 采样纹理绑定：槽位与通过 `ImportTexture(TextureH
 struct RenderGraphSampledTextureBinding
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:50`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L50)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:50`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L50)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -4571,7 +5132,7 @@ struct RenderGraphSampledTextureBinding
 class RenderGraphSequence
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:439`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L439)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:449`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L449)
 
 **方法**
 
@@ -4669,7 +5230,7 @@ renderGraphSequence.Clear();
 struct RenderGraphStats
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:93`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L93)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:103`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L103)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -4713,7 +5274,7 @@ struct RenderGraphStats
 struct RenderGraphTextureHandle
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:20`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L20)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:20`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L20)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -4737,7 +5298,7 @@ struct RenderGraphTextureHandle
 struct RenderTargetBinding
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:278`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L278)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:281`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L281)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -4761,7 +5322,7 @@ struct RenderTargetBinding
 struct RenderTargetReadback
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:328`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L328)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:334`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L334)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -4782,7 +5343,7 @@ struct RenderTargetReadback
 struct RenderTextureDesc
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:245`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L245)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:245`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L245)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -4807,7 +5368,7 @@ struct RenderTextureDesc
 struct RenderTextureHandle
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:194`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L194)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:194`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L194)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -4833,7 +5394,7 @@ struct RenderTextureHandle
 enum class SamplerAddressMode
 ```
 
-来源：[`include/mikudancestudio/graphics/program.hpp:46`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L46)
+来源：[`code/include/mikudancestudio/graphics/program.hpp:46`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/program.hpp#L46)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -4854,7 +5415,7 @@ enum class SamplerAddressMode
 enum class SamplerFilterMode
 ```
 
-来源：[`include/mikudancestudio/graphics/program.hpp:41`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L41)
+来源：[`code/include/mikudancestudio/graphics/program.hpp:41`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/program.hpp#L41)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -4873,7 +5434,7 @@ enum class SamplerFilterMode
 struct SceneDrawItem
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:347`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L347)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:357`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L357)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -4894,7 +5455,7 @@ SceneRenderGraph 的绘制列表；由 DrawSceneObjectPass 按 opaque/transparen
 class SceneDrawList
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:354`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L354)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:364`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L364)
 
 **填充场景绘制列表**
 
@@ -4955,7 +5516,7 @@ auto result = sceneDrawList.Items();
 class SceneFrame
 ```
 
-来源：[`include/mikudancestudio/graphics_host.hpp:19`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_host.hpp#L19)
+来源：[`code/include/mikudancestudio/graphics_host.hpp:19`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics_host.hpp#L19)
 
 **方法**
 
@@ -5083,7 +5644,7 @@ sceneFrame.AttachShadowFrame(shadowFrame);
 class SceneFrameCommandPass : public RenderGraphPass
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:376`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L376)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:386`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L386)
 
 继承/实现：`public`, `RenderGraphPass`
 
@@ -5147,7 +5708,7 @@ sceneFrameCommandPass.Execute(renderGraphContext);
 class SceneFramePass : public RenderGraphPass
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:364`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L364)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:374`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L374)
 
 继承/实现：`public`, `RenderGraphPass`
 
@@ -5217,7 +5778,7 @@ Scene 级类式 RenderGraph：BeginScene 创建 color/depth 并收集 Configure/
 class SceneRenderGraph : public RenderGraph
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:417`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L417)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:427`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L427)
 
 继承/实现：`public`, `RenderGraph`
 
@@ -5342,7 +5903,7 @@ SceneRenderGraph 的 color/depth 图内目标句柄。
 struct SceneRenderTargets
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:342`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L342)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:352`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L352)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -5355,13 +5916,13 @@ struct SceneRenderTargets
 
 *结构体*
 
-公共着色器绑定声明：种类、槽位、阶段掩码、字节数、成员、sRGB 与采样器过滤/寻址状态。
+公共着色器绑定声明：种类、槽位、阶段掩码、字节数、可选的反射变量名（D3D11 按名对齐原生寄存器）、成员、sRGB、采样器过滤/寻址状态与只读 storage buffer 提示。
 
 ```cpp
 struct ShaderBinding
 ```
 
-来源：[`include/mikudancestudio/graphics/program.hpp:59`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L59)
+来源：[`code/include/mikudancestudio/graphics/program.hpp:59`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/program.hpp#L59)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -5374,6 +5935,8 @@ struct ShaderBinding
 | `filter` | `SamplerFilterMode` | `SamplerFilterMode::Linear` | - |
 | `address` | `SamplerAddressMode` | `SamplerAddressMode::Clamp` | - |
 | `maxAnisotropy` | `std::uint32_t` | `1` | - |
+| `readOnly` | `bool` | `false` | DXIL namespace hint: read-only StorageBuffer binds as an SRV (t#), writable as a UAV (u#). Reflection-based DXBC/HLSL paths ignore it. |
+| `name` | `std::string` | - | Optional declaration name for reflection-based D3D11 binding resolution. It must match the HLSL variable/cbuffer name when set; the portable slot remains the key used by dispatch bindings and the other backends. |
 
 ---
 
@@ -5387,7 +5950,7 @@ struct ShaderBinding
 enum class ShaderBindingKind
 ```
 
-来源：[`include/mikudancestudio/graphics/program.hpp:17`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L17)
+来源：[`code/include/mikudancestudio/graphics/program.hpp:17`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/program.hpp#L17)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -5410,7 +5973,7 @@ enum class ShaderBindingKind
 struct ShaderConstantMember
 ```
 
-来源：[`include/mikudancestudio/graphics/program.hpp:51`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L51)
+来源：[`code/include/mikudancestudio/graphics/program.hpp:51`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/program.hpp#L51)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -5431,7 +5994,7 @@ struct ShaderConstantMember
 struct ShaderModule
 ```
 
-来源：[`include/mikudancestudio/graphics/program.hpp:78`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L78)
+来源：[`code/include/mikudancestudio/graphics/program.hpp:85`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/program.hpp#L85)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -5454,7 +6017,7 @@ struct ShaderModule
 enum class ShaderStage
 ```
 
-来源：[`include/mikudancestudio/graphics/program.hpp:12`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L12)
+来源：[`code/include/mikudancestudio/graphics/program.hpp:12`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/program.hpp#L12)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -5474,7 +6037,7 @@ enum class ShaderStage
 enum class ShaderValueType
 ```
 
-来源：[`include/mikudancestudio/graphics/program.hpp:25`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L25)
+来源：[`code/include/mikudancestudio/graphics/program.hpp:25`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/program.hpp#L25)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -5498,7 +6061,7 @@ enum class ShaderValueType
 enum class ShaderVertexFormat
 ```
 
-来源：[`include/mikudancestudio/graphics/program.hpp:34`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L34)
+来源：[`code/include/mikudancestudio/graphics/program.hpp:34`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/program.hpp#L34)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -5519,7 +6082,7 @@ enum class ShaderVertexFormat
 struct ShaderVertexInput
 ```
 
-来源：[`include/mikudancestudio/graphics/program.hpp:72`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/program.hpp#L72)
+来源：[`code/include/mikudancestudio/graphics/program.hpp:79`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/program.hpp#L79)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -5543,7 +6106,7 @@ struct ShaderVertexInput
 enum class StencilOp
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:78`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L78)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:78`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L78)
 
 **注意**
 
@@ -5573,7 +6136,7 @@ Pass 附件的存储策略：写回或丢弃本次结果。
 enum class StoreOp
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:44`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L44)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:44`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L44)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -5592,7 +6155,7 @@ Fence 插入阶段：顶点处理或像素处理之后。
 enum class SynchronisationStage
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:119`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L119)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:119`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L119)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -5613,7 +6176,7 @@ enum class SynchronisationStage
 class SystemInfo
 ```
 
-来源：[`include/mikudancestudio/graphics/system_info.hpp:32`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/system_info.hpp#L32)
+来源：[`code/include/mikudancestudio/graphics/system_info.hpp:32`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/system_info.hpp#L32)
 
 **方法**
 
@@ -5649,7 +6212,7 @@ auto result = SystemInfo::Refresh(reason);
 struct SystemInfoSnapshot
 ```
 
-来源：[`include/mikudancestudio/graphics/system_info.hpp:8`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/system_info.hpp#L8)
+来源：[`code/include/mikudancestudio/graphics/system_info.hpp:8`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/system_info.hpp#L8)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -5718,7 +6281,7 @@ RenderTexture 的访问位：颜色/深度附件、可采样、可拷贝回读�
 enum class TextureAccess : std::uint32_t
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:124`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L124)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:124`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L124)
 
 继承/实现：`std`, `::`, `uint32_t`
 
@@ -5741,7 +6304,7 @@ enum class TextureAccess : std::uint32_t
 struct TextureDesc
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:161`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L161)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:161`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L161)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -5762,7 +6325,7 @@ struct TextureDesc
 struct TextureHandle
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:190`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L190)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:190`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L190)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -5786,7 +6349,7 @@ struct TextureHandle
 enum class TextureMipPolicy
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:156`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L156)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:156`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L156)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -5805,7 +6368,7 @@ enum class TextureMipPolicy
 enum class VertexLayout
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:48`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L48)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:48`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L48)
 
 | 枚举值 | 值 | 说明 |
 | --- | --- | --- |
@@ -5828,7 +6391,7 @@ enum class VertexLayout
 struct Viewport
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:146`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L146)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:146`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L146)
 
 | 成员 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -5855,7 +6418,7 @@ GraphicsHost 的 RAII 线程局部绑定作用域：进入时将目标宿主设�
 class BindScope
 ```
 
-来源：[`include/mikudancestudio/graphics_host.hpp:134`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_host.hpp#L134)
+来源：[`code/include/mikudancestudio/graphics_host.hpp:134`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics_host.hpp#L134)
 
 **方法**
 
@@ -5929,7 +6492,7 @@ OfflineRenderGraphCompiler 的 RAII 运行时激活作用域，在作用域内�
 class Scope
 ```
 
-来源：[`include/mikudancestudio/graphics_frame_compiler.hpp:26`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics_frame_compiler.hpp#L26)
+来源：[`code/include/mikudancestudio/graphics_frame_compiler.hpp:26`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics_frame_compiler.hpp#L26)
 
 **方法**
 
@@ -5986,7 +6549,7 @@ Scope instance(scope);
 using RenderGraphRenderFunc = std::function<void(RenderGraphContext&)>;
 ```
 
-来源：[`include/mikudancestudio/graphics/render_graph.hpp:145`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/render_graph.hpp#L145)
+来源：[`code/include/mikudancestudio/graphics/render_graph.hpp:155`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/render_graph.hpp#L155)
 
 ---
 
@@ -6000,11 +6563,85 @@ using RenderGraphRenderFunc = std::function<void(RenderGraphContext&)>;
 using TemporaryTextureId = RenderTextureHandle;
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:237`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L237)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:237`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L237)
 
 ---
 
 ## 自由函数
+
+#### `AddRayPTPreviewSvgfPasses`
+
+向当前图添加预览的时域重投影和方差引导空间滤波，返回显示用 RGBA8 图内资源。
+
+```cpp
+graphics::ComputeTextureHandle AddRayPTPreviewSvgfPasses(graphics::RenderGraph& graph, RayPTPreviewSvgfResources& resources, graphics::ComputeTextureHandle linear, graphics::ComputeTextureHandle guidePosition, graphics::ComputeTextureHandle guideNormal)
+```
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `graph` | `graphics::RenderGraph&` | - |
+| `resources` | `RayPTPreviewSvgfResources&` | - |
+| `linear` | `graphics::ComputeTextureHandle` | - |
+| `guidePosition` | `graphics::ComputeTextureHandle` | - |
+| `guideNormal` | `graphics::ComputeTextureHandle` | - |
+
+返回：`graphics::ComputeTextureHandle`
+
+```cpp
+auto result = AddRayPTPreviewSvgfPasses(graph, resources, linear, guidePosition, guideNormal);
+```
+
+来源：[`code/include/mikudancestudio/ray_pt_preview_svgf.hpp:63`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/ray_pt_preview_svgf.hpp#L63)
+
+---
+
+#### `ImportFrameMesh`
+
+在当前绑定的 GraphicsHost 上注册一段顶点或索引绘制范围。同一模型的多个材质分段可以共享不可变的顶点与索引缓冲。
+
+```cpp
+MeshHandle ImportFrameMesh(const rhi::ModelReplayDraw& draw, std::shared_ptr<const rhi::ModelReplayResource> vertices, std::shared_ptr<const rhi::ModelReplayResource> indices, std::string& reason)
+```
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `draw` | `const rhi::ModelReplayDraw&` | - |
+| `vertices` | `std::shared_ptr<const rhi::ModelReplayResource>` | - |
+| `indices` | `std::shared_ptr<const rhi::ModelReplayResource>` | - |
+| `reason` | `std::string&` | - |
+
+返回：`MeshHandle`
+
+```cpp
+auto result = ImportFrameMesh(draw, vertices, indices, reason);
+```
+
+来源：[`code/include/mikudancestudio/graphics_frame_compiler.hpp:64`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics_frame_compiler.hpp#L64)
+
+---
+
+#### `ImportRayPTPreviewDenoiseResources`
+
+把预览降噪参数缓冲区与输出纹理导入当前 RenderGraph，保留调用方对实际资源的所有权。
+
+```cpp
+RayPTPreviewDenoiseGraphHandles ImportRayPTPreviewDenoiseResources(graphics::RenderGraph& graph, const RayPTPreviewDenoiseResources& resources)
+```
+
+| 参数 | 类型 | 默认值 |
+| --- | --- | --- |
+| `graph` | `graphics::RenderGraph&` | - |
+| `resources` | `const RayPTPreviewDenoiseResources&` | - |
+
+返回：`RayPTPreviewDenoiseGraphHandles`
+
+```cpp
+auto result = ImportRayPTPreviewDenoiseResources(graph, resources);
+```
+
+来源：[`code/include/mikudancestudio/ray_pt_preview_denoise.hpp:46`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/ray_pt_preview_denoise.hpp#L46)
+
+---
 
 #### `operator|`
 
@@ -6025,7 +6662,7 @@ constexpr std::uint32_t operator|(TextureAccess a, TextureAccess b)
 auto result = operator|(a, b);
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:130`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L130)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:130`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L130)
 
 ---
 
@@ -6048,6 +6685,6 @@ constexpr std::uint32_t operator|(std::uint32_t a, TextureAccess b)
 auto result = operator|(a, b);
 ```
 
-来源：[`include/mikudancestudio/graphics/types.hpp:133`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/include/mikudancestudio/graphics/types.hpp#L133)
+来源：[`code/include/mikudancestudio/graphics/types.hpp:133`](https://github.com/jstzwj/MikuDanceStudio-NG/blob/main/code/include/mikudancestudio/graphics/types.hpp#L133)
 
 ---
